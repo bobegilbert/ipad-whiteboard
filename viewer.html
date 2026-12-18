@@ -328,6 +328,25 @@ function drawItem(c, it){
     if(it.label && !(editing && editing.label && editing.it.id === it.id)){const fs = lfsOf(it); c.save(); c.font = fs + 'px ' + FONT; c.textBaseline = 'top'; c.textAlign = 'center'; c.fillStyle = it.lc || '#1d1d1f';
       it.label.split('\n').forEach((l, i) => c.fillText(l, it.x + it.w / 2, it.y + it.h + fs * .3 + i * fs * 1.25 + fs * .125)); c.restore()}}
 }
+// Draws the board. Lines kept under the objects are drawn on their own layer, with the area of each icon
+// (and its label) and each text cut out of it, so a line passes behind an object instead of through it.
+let lineLayer = null;
+function drawItems(c, list, skip){
+  let k = 0; while(k < list.length && (list[k].t === 'p' || list[k].t === 'l')) k++;
+  const keep = i => !(skip && skip(i)), under = list.slice(0, k).filter(keep), rest = list.slice(k).filter(keep);
+  const cover = rest.filter(i => i.t === 'i' || i.t === 't');
+  if(!under.length || !cover.length){for(const it of under) drawItem(c, it); for(const it of rest) drawItem(c, it); return}
+  const cv = c.canvas; if(!lineLayer) lineLayer = document.createElement('canvas');
+  if(lineLayer.width !== cv.width || lineLayer.height !== cv.height){lineLayer.width = cv.width; lineLayer.height = cv.height}
+  const L = lineLayer.getContext('2d'), m = c.getTransform();
+  L.setTransform(1, 0, 0, 1, 0, 0); L.clearRect(0, 0, cv.width, cv.height); L.setTransform(m);
+  for(const it of under) drawItem(L, it);
+  L.globalCompositeOperation = 'destination-out'; L.setLineDash([]); L.fillStyle = '#000';
+  for(const it of cover){const b = bbox(it), p = 4; L.fillRect(b.x - p, b.y - p, b.w + 2 * p, b.h + 2 * p)}
+  L.globalCompositeOperation = 'source-over';
+  c.save(); c.setTransform(1, 0, 0, 1, 0, 0); c.setLineDash([]); c.drawImage(lineLayer, 0, 0); c.restore();
+  for(const it of rest) drawItem(c, it);
+}
 function drawBg(c, bg){
   if(!bg || bg === 'plain') return;
   let step = (bg === 'grid' ? 40 : 28) * view.z; while(step < 14) step *= 2;
@@ -355,8 +374,7 @@ function renderBase(){
   drawBg(c, board && board.bg);
   c.setTransform(dpr * view.z, 0, 0, dpr * view.z, dpr * view.x, dpr * view.y);
   const vw = {x: -view.x / view.z, y: -view.y / view.z, w: W / view.z, h: H / view.z};
-  for(const it of items){if(hidden.has(it.id)) continue; const b = bbox(it);
-    if(b.x > vw.x + vw.w || b.y > vw.y + vw.h || b.x + b.w < vw.x || b.y + b.h < vw.y) continue; drawItem(c, it)}
+  drawItems(c, items, it => {if(hidden.has(it.id)) return true; const b = bbox(it); return b.x > vw.x + vw.w || b.y > vw.y + vw.h || b.x + b.w < vw.x || b.y + b.h < vw.y});
   if(board && board.title){c.setTransform(dpr, 0, 0, dpr, 0, 0); drawTitle(c, W / 2, titleTop(), titleSizes(W).f1)}
 }
 function renderLive(){
@@ -561,7 +579,7 @@ function endAction(e){
     for(let i = items.length - 1; i >= 0; i--) if(hit(items[i], w.x, w.y, 10 / view.z, false)){f = items[i]; break}
     if(f){setTool('move'); sel = f.id; redraw(); return}
   }
-  if(a.type === 'pen') commit([...items, {id: rid(), ...a.preview}]);
+  if(a.type === 'pen') commit(underObjects({id: rid(), ...a.preview}));
   else if(a.type === 'eraser'){hidden = new Set(); if(a.gone.size) commit(items.filter(i => !a.gone.has(i.id))); else redraw()}
   else if(a.type === 'rect' || a.type === 'ellipse'){const p = norm({...a.preview});
     if(snapOn() && !tap){const x2 = gsnap(p.x + p.w), y2 = gsnap(p.y + p.h); p.x = gsnap(p.x); p.y = gsnap(p.y); p.w = Math.max(gstep(), x2 - p.x); p.h = Math.max(gstep(), y2 - p.y)}
@@ -570,7 +588,7 @@ function endAction(e){
   else if(a.type === 'text'){if(!tap) return redraw(); const w = toW(e.clientX, e.clientY); let f = null;
     for(let i = items.length - 1; i >= 0; i--) if(items[i].t === 't' && hit(items[i], w.x, w.y, 6 / view.z, true)){f = items[i]; break}
     startText(w, f)}
-  else if(a.type === 'line'){if(tap){redraw(); return} const p = a.preview; commit([...items, {id: rid(), ...p, x1: r1(p.x1), y1: r1(p.y1), x2: r1(p.x2), y2: r1(p.y2)}])}
+  else if(a.type === 'line'){if(tap){redraw(); return} const p = a.preview; commit(underObjects({id: rid(), ...p, x1: r1(p.x1), y1: r1(p.y1), x2: r1(p.x2), y2: r1(p.y2)}))}
   else if(a.type === 'stamp'){const p = {...a.preview};
     if(tap || p.w * view.z < 12){const s = shapes.find(s => s.id === p.s), k = 200 / view.z / Math.max(s.w, s.h); p.w = s.w * k; p.h = s.h * k; p.x = a.w0.x - p.w / 2; p.y = a.w0.y - p.h / 2}
     p.x = r1(p.x); p.y = r1(p.y); p.w = r1(p.w); p.h = r1(p.h); commit([...items, {id: rid(), ...p}])}
@@ -976,7 +994,7 @@ function renderExport(){
   const cv = document.createElement('canvas'); cv.width = Math.ceil(w * k); cv.height = Math.ceil(h * k);
   const x = cv.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, cv.width, cv.height);
   if(T){x.setTransform(k, 0, 0, k, 0, 0); drawTitle(x, w / 2, pad, f1)}
-  x.setTransform(k, 0, 0, k, (pad - a) * k, (pad - b + th) * k); for(const it of items) drawItem(x, it);
+  x.setTransform(k, 0, 0, k, (pad - a) * k, (pad - b + th) * k); drawItems(x, items);
   return cv;
 }
 async function exportPng(){
@@ -1163,7 +1181,7 @@ const cloud = {
     return {id, name: md.name, created: md.created, updated: md.updated, thumb: md.thumb || null, ...body};
   },
   async save(b){
-    const str = JSON.stringify({items: b.items, bg: b.bg, view: b.view, title: b.title || null}), CH = 200000, n = Math.max(1, Math.ceil(str.length / CH)), ref = this.col().doc(b.id);
+    const str = JSON.stringify({items: b.items, bg: b.bg, view: b.view, title: b.title || null, lay: b.lay || 0}), CH = 200000, n = Math.max(1, Math.ceil(str.length / CH)), ref = this.col().doc(b.id);
     for(let i = 0; i < n; i++) await ref.collection('parts').doc(String(i)).set({s: str.slice(i * CH, (i + 1) * CH)});
     await ref.set({name: b.name, created: b.created || b.updated, updated: b.updated, thumb: b.thumb || null, n});
     const old = this.n.get(b.id) || 0; for(let i = n; i < old; i++) await ref.collection('parts').doc(String(i)).delete();
@@ -1222,12 +1240,12 @@ async function pump(){pumping = true;
 let saveT = 0, dirty = false, edits = 0, viewT = 0;
 function changed(){if(!board) return; dirty = true; edits++; board.updated = Date.now(); clearTimeout(saveT); saveT = setTimeout(saveNow, 900)}
 function viewChanged(){if(!board || board.fresh) return; board.view = {...view}; clearTimeout(viewT); viewT = setTimeout(() => {if(!dirty && board) idb.set('board:' + board.id, snap(false))}, 800)}
-function snap(thumb){return {id: board.id, name: board.name, created: board.created, updated: board.updated, bg: board.bg || 'plain', title: board.title || null, view: {x: r1(view.x), y: r1(view.y), z: view.z}, items, thumb: thumb ? makeThumb() : (board.thumb || null)}}
+function snap(thumb){return {id: board.id, name: board.name, created: board.created, updated: board.updated, bg: board.bg || 'plain', title: board.title || null, lay: board.lay || 0, view: {x: r1(view.x), y: r1(view.y), z: view.z}, items, thumb: thumb ? makeThumb() : (board.thumb || null)}}
 async function saveNow(){if(!dirty || !board) return; dirty = false; board.fresh = false; const b = snap(true); board.thumb = b.thumb; await store.saveBoard(b); if(!$('#shade').hidden) renderBoards()}
 function makeThumb(){
   try{const c = document.createElement('canvas'), tw = 300, th = 200; c.width = tw; c.height = th; const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, tw, th);
     if(items.length){let a = Infinity, b = Infinity, cc = -Infinity, d = -Infinity; for(const it of items){const q = bbox(it); a = Math.min(a, q.x); b = Math.min(b, q.y); cc = Math.max(cc, q.x + q.w); d = Math.max(d, q.y + q.h)}
-      const k = Math.min((tw - 20) / (cc - a || 1), (th - 20) / (d - b || 1), 1.5); x.setTransform(k, 0, 0, k, tw / 2 - (a + cc) / 2 * k, th / 2 - (b + d) / 2 * k); for(const it of items) drawItem(x, it)}
+      const k = Math.min((tw - 20) / (cc - a || 1), (th - 20) / (d - b || 1), 1.5); x.setTransform(k, 0, 0, k, tw / 2 - (a + cc) / 2 * k, th / 2 - (b + d) / 2 * k); drawItems(x, items)}
     return c.toDataURL('image/jpeg', .6)}catch{return null}
 }
 function nameFor(){const d = new Date(); return 'Board ' + d.toLocaleDateString(undefined, {month: 'short', day: 'numeric'}) + ', ' + d.toLocaleTimeString(undefined, {hour: 'numeric', minute: '2-digit'})}
@@ -1245,7 +1263,12 @@ async function dupBoard(id){
   await store.saveBoard(nb); if(!(board && board.id === id)) await openBoard(id); show(nb);
   toast('Duplicated. Use ⇄ on the toolbar to switch between the two boards.', 4000);
 }
+// Drawn lines sit under icons, shapes and text, so they never cover an object or its label.
+const isLine = i => i.t === 'p' || i.t === 'l';
+function underObjects(n){const k = items.findIndex(i => !isLine(i)); return k < 0 ? [...items, n] : [...items.slice(0, k), n, ...items.slice(k)]}
+const linesUnder = list => {const L = list.filter(isLine); return L.length && list.slice(0, L.length).every(isLine) ? null : [...L, ...list.filter(i => !isLine(i))]};
 function show(b){
+  if(!b.lay && b.id !== 'viewer'){const f = linesUnder(b.items || []); if(f) b.items = f; b.lay = 1; if(!b.fresh && f) idb.set('board:' + b.id, b)}
   if(editing){editing = null; ta.hidden = true}
   {const f = fitTrimmed(b.items || []); if(f){b.items = f; if(!b.fresh && b.id !== 'viewer') idb.set('board:' + b.id, b)}}
   if(!VIEWER && !b.title){const T = LS.get('titles', {})[b.id]; if(T){b.title = T; if(!b.fresh) idb.set('board:' + b.id, b)}}
