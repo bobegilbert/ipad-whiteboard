@@ -401,23 +401,37 @@ const gsnap = v => {const g = gstep(); return r1(Math.round(v / g) * g)};
 const alignable = it => it.t === 'i' || it.t === 'r' || it.t === 'e' || it.t === 't';
 function snapAlign(n){
   n = {...n, x: gsnap(n.x), y: gsnap(n.y)};
+  const row = lineOf(n, 'x'), col = lineOf(n, 'y');
+  if(row.list.length < 2 && col.list.length < 2) return [n];
+  // Side by side lines up tops and spaces across; stacked lines up left edges and spaces down. The closer neighbor decides.
+  const use = row.list.length < 2 ? col : col.list.length < 2 ? row : (row.near <= col.near ? row : col);
+  return arrange(n, use.list, use.ax);
+}
+// Objects in the same row (ax 'x') or column (ax 'y') as n, chained by nearness.
+function lineOf(n, ax){
+  const P = ax, Q = ax === 'x' ? 'y' : 'x', S = ax === 'x' ? 'w' : 'h', T = ax === 'x' ? 'h' : 'w';
   const others = items.filter(o => o.id !== n.id && alignable(o));
-  const sameRow = o => Math.abs((o.y + o.h / 2) - (n.y + n.h / 2)) < Math.max(o.h, n.h) * .6;
-  const gapX = (a, b) => Math.max(0, a.x - (b.x + b.w), b.x - (a.x + a.w));
-  const row = [n]; let grew = true;
-  while(grew){grew = false; for(const o of others) if(!row.includes(o) && sameRow(o) && row.some(r => gapX(o, r) <= Math.max(o.w, r.w) * 2.5)){row.push(o); grew = true}}
-  if(row.length < 2) return [n];
-  const rest = row.filter(o => o !== n).sort((a, b) => a.x - b.x);
-  const top = rest[0].y, pos = new Map(row.map(o => [o, {x: o === n ? n.x : o.x, y: top}]));
-  if(row.length >= 3){
-    const all = [...row].sort((a, b) => (pos.get(a).x + a.w / 2) - (pos.get(b).x + b.w / 2)), i = all.indexOf(n);
-    let gap = 0; if(rest.length >= 2){const gs = []; for(let k = 1; k < rest.length; k++) gs.push(rest[k].x - (rest[k - 1].x + rest[k - 1].w)); gs.sort((a, b) => a - b); gap = Math.max(0, gs[gs.length >> 1])}
-    if(i === all.length - 1){const pv = all[i - 1]; pos.get(n).x = pos.get(pv).x + pv.w + gap}
-    else if(i === 0){const nx = all[1]; pos.get(n).x = pos.get(nx).x - gap - n.w}
-    else {const L = all[0], Rt = all[all.length - 1], span = pos.get(Rt).x + Rt.w - pos.get(L).x, sumW = all.reduce((t, o) => t + o.w, 0);
-      let g = (span - sumW) / (all.length - 1); if(g < 0) g = gap; let x = pos.get(L).x; for(const o of all){pos.get(o).x = x; x += o.w + g}}
+  const band = o => Math.abs((o[Q] + o[T] / 2) - (n[Q] + n[T] / 2)) < Math.max(o[T], n[T]) * .6;
+  const gap = (a, b) => Math.max(0, a[P] - (b[P] + b[S]), b[P] - (a[P] + a[S]));
+  const list = [n]; let grew = true;
+  while(grew){grew = false; for(const o of others) if(!list.includes(o) && band(o) && list.some(r => gap(o, r) <= Math.max(o[S], r[S]) * 2.5)){list.push(o); grew = true}}
+  const near = Math.min(Infinity, ...list.filter(o => o !== n).map(o => gap(o, n)));
+  return {list, ax, near};
+}
+function arrange(n, line, ax){
+  const P = ax, Q = ax === 'x' ? 'y' : 'x', S = ax === 'x' ? 'w' : 'h';
+  const rest = line.filter(o => o !== n).sort((a, b) => a[P] - b[P]);
+  const cross = rest[0][Q], pos = new Map(line.map(o => [o, {p: o === n ? n[P] : o[P]}]));
+  if(line.length >= 3){
+    const all = [...line].sort((a, b) => (pos.get(a).p + a[S] / 2) - (pos.get(b).p + b[S] / 2)), i = all.indexOf(n);
+    let gap = 0; if(rest.length >= 2){const gs = []; for(let k = 1; k < rest.length; k++) gs.push(rest[k][P] - (rest[k - 1][P] + rest[k - 1][S])); gs.sort((a, b) => a - b); gap = Math.max(0, gs[gs.length >> 1])}
+    if(i === all.length - 1){const pv = all[i - 1]; pos.get(n).p = pos.get(pv).p + pv[S] + gap}
+    else if(i === 0){pos.get(n).p = pos.get(all[1]).p - gap - n[S]}
+    else {const L = all[0], Rt = all[all.length - 1], span = pos.get(Rt).p + Rt[S] - pos.get(L).p, sum = all.reduce((t, o) => t + o[S], 0);
+      let g = (span - sum) / (all.length - 1); if(g < 0) g = gap; let x = pos.get(L).p; for(const o of all){pos.get(o).p = x; x += o[S] + g}}
   }
-  return row.map(o => {const q = pos.get(o); const nx = r1(q.x), ny = r1(q.y); return o === n ? {...n, x: nx, y: ny} : (nx === o.x && ny === o.y ? null : {...o, x: nx, y: ny})}).filter(Boolean);
+  return line.map(o => {const np = r1(pos.get(o).p), nq = r1(cross); if(o === n) return {...n, [P]: np, [Q]: nq};
+    return np === o[P] && nq === o[Q] ? null : {...o, [P]: np, [Q]: nq}}).filter(Boolean);
 }
 function matchSize(n){
   let best = null, bd = Infinity;
