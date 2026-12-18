@@ -71,6 +71,10 @@ input[type=range]{width:100%;margin-top:12px;accent-color:var(--acc);height:28px
 .led{display:flex;gap:8px;align-items:center;margin-top:12px;padding-top:12px;border-top:1px solid var(--line)}
 .led input{flex:1;font:inherit;font-size:16px;padding:8px 10px;border-radius:9px;border:1px solid var(--line);background:var(--dock2);color:var(--ink);min-width:0;-webkit-user-select:text;user-select:text}
 .led .link{color:var(--danger)}
+.psec{margin-top:10px}.psec:first-of-type{margin-top:0}
+.psec h4{margin:0 0 6px;font-size:13px;font-weight:600;color:var(--ink)}
+.secname{display:block;width:100%;font:inherit;font-size:16px;font-weight:600;padding:6px 8px;margin:0 0 6px;border-radius:8px;border:1px solid var(--line);background:var(--dock2);color:var(--ink);-webkit-user-select:text;user-select:text}
+#sMove button{padding:8px;font-size:13px;max-width:110px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .hint2{font-size:13px;color:var(--mute);margin:-4px 0 10px}
 .tile{width:44px;height:44px;border-radius:9px;border:0;background:#fff;display:grid;place-items:center;padding:5px;position:relative}
 .tile img{position:absolute;inset:5px;width:calc(100% - 10px);height:calc(100% - 10px);object-fit:contain}
@@ -516,7 +520,7 @@ function placePop(anchor){
   else {x = r.left - g - pw; y = r.top + r.height / 2 - ph / 2}
   pop.style.left = clamp(x, 8, innerWidth - pw - 8) + 'px'; pop.style.top = clamp(y, 8, innerHeight - ph - 8) + 'px';
 }
-function closePop(){if(popFor === 'stamps') saveLbl(); pop.hidden = true; popFor = null}
+function closePop(){if(popFor === 'stamps'){saveLbl(); saveSecNames()} pop.hidden = true; popFor = null}
 document.addEventListener('pointerdown', e => {if(!pop.hidden && !pop.contains(e.target) && !dock.contains(e.target) && !stage.contains(e.target)) closePop()}, true);
 
 function openStyle(anchor, key, o){
@@ -546,32 +550,49 @@ $('#colorBtn').onclick = () => openColor();
 $('#sizeBtn').onclick = () => openStyle($('#sizeBtn'), 'size', {size: 1, dash: 1});
 
 /* ---------- custom shapes (stamps) ---------- */
-let stampEdit = false, editId = null;
+let stampEdit = false, editId = null, importSec = 0;
+const SECS = 3;
+let secNames = {names: ['Section 1', 'Section 2', 'Section 3'], updated: 0};
+const secOf = x => (x.sec >= 0 && x.sec < SECS ? x.sec : 0);
 function openStamps(force){
   const anchor = $('#stampBtn'), list = shapes.filter(s => !s.hidden);
   if(editId && !list.some(s => s.id === editId)) editId = null;
   const es = editId && list.find(s => s.id === editId);
-  const html = `<div class="phead"><h3>Custom shapes</h3>${list.length ? `<button class="link" id="sEdit">${stampEdit ? 'Done' : 'Edit'}</button>` : ''}</div>
-  ${list.length ? '' : '<p class="empty">Tap + to import PNG files. Then tap a shape to add it to the board.</p>'}
-  ${stampEdit ? '<p class="hint2">Tap a shape to label it or remove it.</p>' : ''}
-  <div class="grid">${list.map(s => `<div class="cell"><button class="tile ${stampEdit ? (s.id === editId ? 'on' : '') : ''}" data-id="${esc(s.id)}" aria-label="${esc(s.label || s.name)}" title="${esc(s.label || s.name)}"><img alt="" src="${esc(s.src)}"></button><span class="cap">${esc(s.label || '')}</span></div>`).join('')}
-  <div class="cell"><button class="tile add" id="sAdd" aria-label="Import PNG" title="Import PNG"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button></div></div>
-  ${stampEdit && es ? `<div class="led"><input id="sLbl" maxlength="60" placeholder="Label for this shape" aria-label="Label for this shape" value="${esc(es.label || '')}"><button class="link" id="sRm">Remove shape</button></div>` : ''}`;
+  const tile = s => `<div class="cell"><button class="tile ${stampEdit && s.id === editId ? 'on' : ''}" data-id="${esc(s.id)}" aria-label="${esc(s.label || s.name)}" title="${esc(s.label || s.name)}"><img alt="" src="${esc(s.src)}"></button><span class="cap">${esc(s.label || '')}</span></div>`;
+  const sections = [0, 1, 2].map(i => `<section class="psec">
+    ${stampEdit ? `<input class="secname" data-sec="${i}" maxlength="40" aria-label="Name of section ${i + 1}" value="${esc(secNames.names[i])}">` : `<h4>${esc(secNames.names[i])}</h4>`}
+    <div class="grid">${list.filter(s => secOf(s) === i).map(tile).join('')}
+    <div class="cell"><button class="tile add" data-add="${i}" aria-label="Import PNG into ${esc(secNames.names[i])}" title="Import PNG"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button></div></div></section>`).join('');
+  const html = `<div class="phead"><h3>Custom shapes</h3><button class="link" id="sEdit">${stampEdit ? 'Done' : 'Edit'}</button></div>
+  ${list.length || stampEdit ? '' : '<p class="empty">Tap + in a section to import PNG files. Then tap a shape to add it to the board.</p>'}
+  ${stampEdit ? '<p class="hint2">Rename sections above each row. Tap a shape to label it, move it or remove it.</p>' : ''}
+  ${sections}
+  ${stampEdit && es ? `<div class="led"><input id="sLbl" maxlength="60" placeholder="Label for this shape" aria-label="Label for this shape" value="${esc(es.label || '')}"><button class="link" id="sRm">Remove shape</button></div>
+    <div class="row" style="margin:10px 0 0"><span>Move to</span><div class="seg" id="sMove">${[0, 1, 2].map(i => `<button data-mv="${i}" class="${secOf(es) === i ? 'on' : ''}">${esc(secNames.names[i])}</button>`).join('')}</div></div>` : ''}`;
   if(force){pop.innerHTML = html; pop.hidden = false; popFor = 'stamps'; placePop(anchor)} else openPop(anchor, html, 'stamps');
   if(pop.hidden) return;
   fitCaps();
-  $('#sAdd').onclick = () => $('#file').click();
-  const ed = $('#sEdit'); if(ed) ed.onclick = () => {saveLbl(); stampEdit = !stampEdit; editId = null; openStamps(true)};
+  pop.querySelectorAll('[data-add]').forEach(b => b.onclick = () => {importSec = +b.dataset.add; $('#file').click()});
+  $('#sEdit').onclick = () => {saveLbl(); saveSecNames(); stampEdit = !stampEdit; editId = null; openStamps(true)};
+  pop.querySelectorAll('.secname').forEach(inp => {inp.onkeydown = e => {if(e.key === 'Enter'){e.preventDefault(); inp.blur()}}; inp.onchange = () => saveSecNames()});
   const li = $('#sLbl');
-  if(li){li.focus();
+  if(li){
     li.onkeydown = e => {if(e.key === 'Enter'){e.preventDefault(); saveLbl(); editId = null; openStamps(true)} if(e.key === 'Escape'){e.stopPropagation(); editId = null; openStamps(true)}};
     li.oninput = () => {const c = pop.querySelector(`.tile[data-id="${CSS.escape(editId)}"]`); if(c){c.nextElementSibling.textContent = li.value.trim(); fitCap(c.nextElementSibling)}};
-    $('#sRm').onclick = () => {const id = editId; editId = null; hideShape(id)}}
+    $('#sRm').onclick = () => {const id = editId; editId = null; hideShape(id)};
+    pop.querySelectorAll('[data-mv]').forEach(b => b.onclick = () => {saveLbl(); const x = shapes.find(s => s.id === editId); if(!x) return;
+      x.sec = +b.dataset.mv; x.updated = Date.now(); store.putShape(x); openStamps(true)})}
   pop.querySelectorAll('.tile[data-id]').forEach(b => b.onclick = () => {
     const id = b.dataset.id;
-    if(stampEdit){saveLbl(); editId = id; openStamps(true); return}
+    if(stampEdit){saveLbl(); saveSecNames(); editId = id; openStamps(true); return}
     st.stamp = id; LS.set('tool', st); closePop(); placeShape(id);
   });
+}
+function saveSecNames(){
+  const ins = pop.querySelectorAll('.secname'); if(!ins.length) return;
+  const names = [...secNames.names]; ins.forEach(i => {const v = i.value.trim(); names[+i.dataset.sec] = v || 'Section ' + (+i.dataset.sec + 1)});
+  if(names.join('\n') === secNames.names.join('\n')) return;
+  secNames = {names, updated: Date.now()}; store.putSections();
 }
 function fitCap(el){
   // largest size (9px down to 5px) where the label breaks only between words and fits in two lines
@@ -585,7 +606,7 @@ function saveLbl(){
 }
 $('#file').onchange = async e => {
   const files = [...e.target.files]; e.target.value = ''; let n = 0, last = null;
-  for(const f of files){try{const s = await importPng(f); shapes.push(s); n++; last = s; await store.putShape(s)}catch(err){console.warn(err); toast('Couldn\u2019t read ' + f.name)}}
+  for(const f of files){try{const s = await importPng(f); s.sec = importSec; shapes.push(s); n++; last = s; await store.putShape(s)}catch(err){console.warn(err); toast('Couldn\u2019t read ' + f.name)}}
   if(n) toast(n === 1 ? 'Shape added.' : n + ' shapes added.');
   stampEdit = false; openStamps(true);
 };
@@ -689,9 +710,9 @@ async function backup(){
   const boards = [];
   for(const m of recent()){const b = await store.loadBoard(m.id); if(b) boards.push({id: b.id, name: b.name, created: b.created, updated: b.updated, bg: b.bg, view: b.view, items: b.items})}
   const shp = [];
-  for(const x of shapes){const src = await srcToData(x.src); if(src) shp.push({id: x.id, name: x.name, label: x.label || '', w: x.w, h: x.h, src, hidden: !!x.hidden, created: x.created, updated: x.updated})}
+  for(const x of shapes){const src = await srcToData(x.src); if(src) shp.push({id: x.id, name: x.name, label: x.label || '', sec: secOf(x), w: x.w, h: x.h, src, hidden: !!x.hidden, created: x.created, updated: x.updated})}
   const d = new Date(), stamp = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
-  const blob = new Blob([JSON.stringify({app: 'whiteboard', v: 1, saved: Date.now(), boards, shapes: shp})], {type: 'application/json'});
+  const blob = new Blob([JSON.stringify({app: 'whiteboard', v: 1, saved: Date.now(), boards, shapes: shp, sections: secNames})], {type: 'application/json'});
   const r = await saveFile('whiteboard-backup-' + stamp + '.json', blob, 'application/json');
   if(r === 'saved' || r === 'shared') toast(boards.length + (boards.length === 1 ? ' board' : ' boards') + ' and ' + shp.length + (shp.length === 1 ? ' shape' : ' shapes') + ' backed up.');
   else if(r === 'none') toast('Saving files isn\u2019t available in this view.');
@@ -703,10 +724,11 @@ $('#restoreFile').onchange = async e => {
   let nb = 0, ns = 0;
   for(const x of (Array.isArray(data.shapes) ? data.shapes : [])){
     if(!x || typeof x.id !== 'string' || typeof x.src !== 'string' || !x.src.startsWith('data:image/') || shapes.some(s => s.id === x.id)) continue;
-    const s = {id: x.id, name: String(x.name || ''), label: String(x.label || ''), w: +x.w || 100, h: +x.h || 100, src: x.src, hidden: !!x.hidden, created: +x.created || Date.now(), updated: +x.updated || Date.now()};
+    const s = {id: x.id, name: String(x.name || ''), label: String(x.label || ''), sec: [0, 1, 2].includes(x.sec) ? x.sec : 0, w: +x.w || 100, h: +x.h || 100, src: x.src, hidden: !!x.hidden, created: +x.created || Date.now(), updated: +x.updated || Date.now()};
     shapes.push(s); await store.putShape(s); ns++;
   }
   shapes.sort((a, b) => a.created - b.created);
+  if(data.sections && Array.isArray(data.sections.names) && (+data.sections.updated || 0) > secNames.updated){secNames = {names: data.sections.names.slice(0, SECS).map(x => String(x).slice(0, 40)), updated: +data.sections.updated}; while(secNames.names.length < SECS) secNames.names.push('Section ' + (secNames.names.length + 1)); await store.putSections()}
   for(const b of data.boards){
     if(!b || typeof b.id !== 'string' || !/^b[\w-]+$/.test(b.id) || !Array.isArray(b.items)) continue;
     const m = metas.get(b.id); if(m && m.updated >= (+b.updated || 0)) continue;
@@ -794,7 +816,7 @@ const cloud = {
   },
   async del(id){const ref = this.col().doc(id); const ps = await ref.collection('parts').get(); await ref.delete(); for(const d of ps.docs) await ref.collection('parts').doc(d.id).delete()},
   async putShape(s){
-    const doc = {name: s.name, label: s.label || '', created: s.created || s.updated, w: s.w, h: s.h, hidden: !!s.hidden, updated: s.updated};
+    const doc = {name: s.name, sec: secOf(s), label: s.label || '', created: s.created || s.updated, w: s.w, h: s.h, hidden: !!s.hidden, updated: s.updated};
     if(!s.asset && !s.hidden && this.assets && s.src.startsWith('data:')){
       const bin = atob(s.src.split(',')[1]), u = new Uint8Array(bin.length); for(let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
       const r = await this.assets.upload(new Blob([u], {type: 'image/png'})); s.asset = r.id;
@@ -820,9 +842,13 @@ const store = {
     return await idb.get('board:' + id);
   },
   async delBoard(id){metas.delete(id); await idb.del('board:' + id); await idb.del('meta:' + id); if(cloud.ok){try{await cloud.del(id)}catch(e){console.warn(e)}}},
+  async putSections(){
+    await idb.set('settings:sections', secNames);
+    if(cloud.ok){try{await cloud.db.doc('data/users/' + cloud.uid + '/settings').set({sections: secNames.names, sectionsUpdated: secNames.updated})}catch(e){console.warn(e)}}
+  },
   async putShape(s){
-    const {id, name, label, w, h, src, asset, hidden, created, updated} = s;
-    await idb.set('shape:' + id, {id, name, label, w, h, src, asset, hidden, created, updated, synced: s.synced});
+    const {id, name, label, sec, w, h, src, asset, hidden, created, updated} = s;
+    await idb.set('shape:' + id, {id, name, label, sec, w, h, src, asset, hidden, created, updated, synced: s.synced});
     if(cloud.ok){try{await cloud.putShape(s); s.synced = true; await idb.set('shape:' + id, {...s})}catch(e){console.warn(e); setSync('Saved on this device (account sync failed for a shape)')}}
   },
 };
@@ -908,9 +934,12 @@ async function connectCloud(){
     // shapes
     const byId = new Map(shapes.map(s => [s.id, s]));
     for(const c of cs){const l = byId.get(c.id);
-      if(!l){const s = {id: c.id, name: c.name, label: c.label || '', created: c.created || c.updated, w: c.w, h: c.h, asset: c.asset, src: c.asset ? '/_blob/' + c.asset : (c.src || ''), hidden: c.hidden, updated: c.updated, synced: true}; if(s.src){shapes.push(s); idb.set('shape:' + s.id, s)}}
-      else if(c.updated > l.updated){l.hidden = c.hidden; l.name = c.name; l.label = c.label || ''; l.updated = c.updated; idb.set('shape:' + l.id, l)}}
+      if(!l){const s = {id: c.id, name: c.name, label: c.label || '', sec: c.sec || 0, created: c.created || c.updated, w: c.w, h: c.h, asset: c.asset, src: c.asset ? '/_blob/' + c.asset : (c.src || ''), hidden: c.hidden, updated: c.updated, synced: true}; if(s.src){shapes.push(s); idb.set('shape:' + s.id, s)}}
+      else if(c.updated > l.updated){l.hidden = c.hidden; l.name = c.name; l.label = c.label || ''; l.sec = c.sec || 0; l.updated = c.updated; idb.set('shape:' + l.id, l)}}
     shapes.sort((a, b) => a.created - b.created);
+    try{const sd = await cloud.db.doc('data/users/' + uid + '/settings').get(); const d = sd.exists ? sd.data() : null;
+      if(d && Array.isArray(d.sections) && (d.sectionsUpdated || 0) > secNames.updated){secNames = {names: d.sections.slice(0, SECS).map(String), updated: d.sectionsUpdated}; while(secNames.names.length < SECS) secNames.names.push('Section ' + (secNames.names.length + 1)); idb.set('settings:sections', secNames)}
+      else if(secNames.updated && (!d || (d.sectionsUpdated || 0) < secNames.updated)) store.putSections()}catch(e){console.warn(e)}
     const cids = new Set(cs.map(c => c.id));
     for(const s of shapes) if(!cids.has(s.id) && !s.synced) store.putShape(s);
     renderStampBtn();
@@ -936,6 +965,7 @@ async function boot(){
   resize(); updUI();
   const ok = await idb.open(); if(!ok) setSync('This browser can\u2019t save boards on this device');
   for(const m of await idb.all('meta:')) metas.set(m.id, m);
+  {const sn = await idb.get('settings:sections'); if(sn && Array.isArray(sn.names) && sn.names.length === SECS) secNames = sn}
   shapes = (await idb.all('shape:')).map(x => (x.created ||= x.updated, x)).sort((a, b) => a.created - b.created);
   updUI();
   const r = recent(), last = r.find(m => m.id === LS.get('last')) || r[0];
