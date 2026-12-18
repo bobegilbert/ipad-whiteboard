@@ -696,6 +696,10 @@ function afterColor(){if(editing){if(editing.label) editing.it.lc = st.color; el
 $('#colorBtn').onclick = () => openColor();
 $('#sizeBtn').onclick = () => openStyle($('#sizeBtn'), 'size', {size: 1, dash: 1});
 
+// Titles are saved at once, and a spare copy per board is kept in local settings in case the board copy is ever lost.
+function setTitle(T){board.title = T; const all = LS.get('titles', {}); if(T) all[board.id] = T; else delete all[board.id]; LS.set('titles', all); LS.set('lastTitle', T);
+  changed(); redraw(); clearTimeout(titleT); titleT = setTimeout(flush, 300)}
+let titleT = 0;
 function openTitle(){
   const T = board.title || {t: '', s: ''};
   pop.innerHTML = `<h3>Board title</h3><input class="tin" id="tT" maxlength="120" placeholder="Title" value="${esc(T.t || '')}" aria-label="Title">
@@ -703,12 +707,12 @@ function openTitle(){
     <p class="hint2" style="margin:2px 0 8px;max-width:300px">Stays at the top of this board. The eraser and Clear board leave it alone.</p>
     <div class="tsty"><button id="tDone">Done</button><button id="tRm">Remove title</button></div>`;
   pop.hidden = false; popFor = 'title'; placePop($('#moreBtn'));
-  const upd = () => {const t = $('#tT').value.trim(), s = $('#tS').value.trim(); board.title = t || s ? {t, s} : null; changed(); redraw()};
+  const upd = () => {const t = $('#tT').value.trim(), s = $('#tS').value.trim(); setTitle(t || s ? {t, s} : null)};
   $('#tT').oninput = $('#tS').oninput = upd;
   $('#tT').onkeydown = e => {if(e.key === 'Enter'){e.preventDefault(); $('#tS').focus()}};
   $('#tS').onkeydown = e => {if(e.key === 'Enter'){e.preventDefault(); closePop()}};
   $('#tDone').onclick = () => closePop();
-  $('#tRm').onclick = () => {board.title = null; changed(); redraw(); closePop()};
+  $('#tRm').onclick = () => {setTitle(null); closePop()};
   if(!T.t) setTimeout(() => $('#tT').focus(), 50);
 }
 
@@ -1186,11 +1190,13 @@ async function flush(){clearTimeout(saveT); await saveNow()}
 function show(b){
   if(editing){editing = null; ta.hidden = true}
   {const f = fitTrimmed(b.items || []); if(f){b.items = f; if(!b.fresh && b.id !== 'viewer') idb.set('board:' + b.id, b)}}
+  if(!VIEWER && !b.title){const T = LS.get('titles', {})[b.id]; if(T){b.title = T; if(!b.fresh) idb.set('board:' + b.id, b)}}
   board = b; items = b.items || []; b.items = items; undoS = []; redoS = []; clearSel(); hidden = new Set(); action = null; edits = 0;
   Object.assign(view, b.view && isFinite(b.view.z) ? b.view : {x: 0, y: 0, z: 1}); LS.set('last', b.id);
   updUndo(); redraw();
 }
-async function newBoard(){await flush(); const t = Date.now(); show({id: 'b' + rid(), name: nameFor(), created: t, updated: t, bg: board ? board.bg : 'plain', items: [], fresh: true})}
+async function newBoard(){await flush(); const t = Date.now(), T = board ? board.title : LS.get('lastTitle', null);
+  show({id: 'b' + rid(), name: nameFor(), created: t, updated: t, bg: board ? board.bg : 'plain', items: [], fresh: true, title: T && (T.t || T.s) ? {t: T.t || '', s: T.s || ''} : null})}
 async function openBoard(id){if(board && board.id === id) return; await flush(); const b = await store.loadBoard(id); if(!b){toast('Couldn\u2019t open that board.'); return} show(b)}
 const recent = () => [...metas.values()].sort((a, b) => b.updated - a.updated);
 
