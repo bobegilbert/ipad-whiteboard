@@ -568,6 +568,7 @@ function openStamps(force){
   const html = `<div class="phead"><h3>Custom shapes</h3><button class="link" id="sEdit">${stampEdit ? 'Done' : 'Edit'}</button></div>
   ${list.length || stampEdit ? '' : '<p class="empty">Tap + in a section to import PNG files. Then tap a shape to add it to the board.</p>'}
   ${stampEdit ? '<p class="hint2">Rename sections above each row. Tap a shape to label it, move it or remove it. You can also drag shapes between sections.</p>' : ''}
+  ${stampEdit && !window.claude && list.length ? '<button class="link" id="sLib" style="margin:0 0 10px">Save shapes as app library</button>' : ''}
   ${sections}
   ${stampEdit && es ? `<div class="led"><input id="sLbl" maxlength="60" placeholder="Label for this shape" aria-label="Label for this shape" value="${esc(es.label || '')}"><button class="link" id="sRm">Remove shape</button></div>
     <div class="row" style="margin:10px 0 0"><span>Move to</span><div class="seg" id="sMove">${[0, 1, 2].map(i => `<button data-mv="${i}" class="${secOf(es) === i ? 'on' : ''}">${esc(secNames.names[i])}</button>`).join('')}</div></div>` : ''}`;
@@ -575,6 +576,7 @@ function openStamps(force){
   if(pop.hidden) return;
   fitCaps();
   pop.querySelectorAll('[data-add]').forEach(b => b.onclick = () => {importSec = +b.dataset.add; $('#file').click()});
+  if($('#sLib')) $('#sLib').onclick = () => {saveLbl(); saveSecNames(); saveLibrary()};
   $('#sEdit').onclick = () => {saveLbl(); saveSecNames(); stampEdit = !stampEdit; editId = null; openStamps(true)};
   pop.querySelectorAll('.secname').forEach(inp => {inp.onkeydown = e => {if(e.key === 'Enter'){e.preventDefault(); inp.blur()}}; inp.onchange = () => saveSecNames()});
   const li = $('#sLbl');
@@ -747,27 +749,56 @@ async function backup(){
 $('#restoreFile').onchange = async e => {
   const f = e.target.files[0]; e.target.value = ''; if(!f) return;
   let data; try{data = JSON.parse(await f.text())}catch{toast('That file isn\u2019t a whiteboard backup.'); return}
-  if(!data || data.app !== 'whiteboard' || !Array.isArray(data.boards)){toast('That file isn\u2019t a whiteboard backup.'); return}
+  if(!data || !['whiteboard', 'whiteboard-library'].includes(data.app)){toast('That file isn\u2019t a whiteboard backup.'); return}
+  const {nb, ns} = await mergeData(data);
+  toast(nb || ns ? 'Restored ' + nb + (nb === 1 ? ' board' : ' boards') + ' and ' + ns + (ns === 1 ? ' shape.' : ' shapes.') : 'Everything in that backup is already here.');
+  if(!$('#shade').hidden) renderBoards();
+};
+// Merge a backup or app library into this device. With seen (library mode), only add what is missing and was never added before,
+// so shapes or boards you removed don't come back, and never overwrite your own edits.
+async function mergeData(data, seen){
   let nb = 0, ns = 0;
   for(const x of (Array.isArray(data.shapes) ? data.shapes : [])){
     if(!x || typeof x.id !== 'string' || typeof x.src !== 'string' || !x.src.startsWith('data:image/')) continue;
     const have = shapes.find(s => s.id === x.id);
+    if(seen){if(have || seen.has(x.id)){seen.add(x.id); continue} seen.add(x.id)}
     if(have){if((+x.updated || 0) > (have.updated || 0)){have.label = String(x.label || ''); have.sec = [0, 1, 2].includes(x.sec) ? x.sec : 0; have.hidden = !!x.hidden; have.updated = +x.updated; await store.putShape(have); ns++} continue}
     const s = {id: x.id, name: String(x.name || ''), label: String(x.label || ''), sec: [0, 1, 2].includes(x.sec) ? x.sec : 0, w: +x.w || 100, h: +x.h || 100, src: x.src, hidden: !!x.hidden, created: +x.created || Date.now(), updated: +x.updated || Date.now()};
     shapes.push(s); await store.putShape(s); ns++;
   }
   shapes.sort((a, b) => a.created - b.created);
-  if(data.sections && Array.isArray(data.sections.names) && (+data.sections.updated || 0) > secNames.updated){secNames = {names: data.sections.names.slice(0, SECS).map(x => String(x).slice(0, 40)), updated: +data.sections.updated}; while(secNames.names.length < SECS) secNames.names.push('Section ' + (secNames.names.length + 1)); await store.putSections()}
-  for(const b of data.boards){
+  if(data.sections && Array.isArray(data.sections.names) && (seen ? !secNames.updated : (+data.sections.updated || 0) > secNames.updated)){secNames = {names: data.sections.names.slice(0, SECS).map(x => String(x).slice(0, 40)), updated: +data.sections.updated}; while(secNames.names.length < SECS) secNames.names.push('Section ' + (secNames.names.length + 1)); await store.putSections()}
+  for(const b of (Array.isArray(data.boards) ? data.boards : [])){
     if(!b || typeof b.id !== 'string' || !/^b[\w-]+$/.test(b.id) || !Array.isArray(b.items)) continue;
+    if(seen){if(metas.has(b.id) || seen.has(b.id)){seen.add(b.id); continue} seen.add(b.id)}
     const m = metas.get(b.id); if(m && m.updated >= (+b.updated || 0)) continue;
     const bd = {id: b.id, name: String(b.name || 'Restored board'), created: +b.created || Date.now(), updated: +b.updated || Date.now(), bg: ['plain', 'dots', 'grid'].includes(b.bg) ? b.bg : 'plain', view: b.view && isFinite(b.view.z) ? b.view : {x: 0, y: 0, z: 1}, items: b.items, thumb: null};
     const keep = items, kb = board; items = bd.items; bd.thumb = makeThumb(); items = keep; board = kb;
     await store.saveBoard(bd); nb++;
   }
-  toast(nb || ns ? 'Restored ' + nb + (nb === 1 ? ' board' : ' boards') + ' and ' + ns + (ns === 1 ? ' shape.' : ' shapes.') : 'Everything in that backup is already here.');
-  if(!$('#shade').hidden) renderBoards();
-};
+  return {nb, ns};
+}
+// App library: a library.json file published with the Home Screen app. It refills shapes (and any boards in it)
+// whenever this device's storage is empty, such as after the Home Screen icon is removed and added again.
+async function loadLibrary(){
+  if(window.claude || location.protocol === 'file:') return;
+  let data; try{const r = await fetch('library.json', {cache: 'no-cache'}); if(!r.ok) return; data = await r.json()}catch{return}
+  if(!data || !['whiteboard', 'whiteboard-library'].includes(data.app)) return;
+  const seen = new Set((await idb.get('settings:libSeen')) || []);
+  const {nb, ns} = await mergeData(data, seen);
+  await idb.set('settings:libSeen', [...seen]);
+  if(nb || ns){renderStampBtn(); if(!$('#shade').hidden) renderBoards(); toast('Loaded ' + (ns ? ns + (ns === 1 ? ' shape' : ' shapes') : '') + (ns && nb ? ' and ' : '') + (nb ? nb + (nb === 1 ? ' board' : ' boards') : '') + ' from the app library.')}
+  return nb;
+}
+async function saveLibrary(){
+  const shp = [];
+  for(const x of shapes){if(x.hidden) continue; const src = await srcToData(x.src); if(src) shp.push({id: x.id, name: x.name, label: x.label || '', sec: secOf(x), w: x.w, h: x.h, src, created: x.created, updated: x.updated})}
+  if(!shp.length){toast('There are no shapes to save yet.'); return}
+  const blob = new Blob([JSON.stringify({app: 'whiteboard-library', v: 1, saved: Date.now(), sections: secNames, shapes: shp})], {type: 'application/json'});
+  const r = await saveFile('library.json', blob, 'application/json');
+  if(r === 'saved' || r === 'shared') toast(shp.length + (shp.length === 1 ? ' shape' : ' shapes') + ' saved as library.json.');
+  else if(r === 'none') toast('Saving files isn\u2019t available in this view.');
+}
 function showImage(url){
   const o = document.createElement('div'); o.id = 'imgview';
   o.innerHTML = '<div class="ivbar"><span>Press and hold the image to save or share it.</span><button class="btn" id="ivClose">Done</button></div>';
@@ -997,6 +1028,8 @@ async function boot(){
   {const sn = await idb.get('settings:sections'); if(sn && Array.isArray(sn.names) && sn.names.length === SECS) secNames = sn}
   shapes = (await idb.all('shape:')).map(x => (x.created ||= x.updated, x)).sort((a, b) => a.created - b.created);
   updUI();
+  try{navigator.storage && navigator.storage.persist && navigator.storage.persist()}catch{}
+  if(ok) await Promise.race([loadLibrary(), sleep(4000)]).catch(() => {});
   const r = recent(), last = r.find(m => m.id === LS.get('last')) || r[0];
   if(last){const b = await idb.get('board:' + last.id); if(b) show(b); else await newBoard()} else await newBoard();
   connectCloud();
