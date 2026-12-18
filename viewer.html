@@ -1258,7 +1258,7 @@ const cloud = {
 };
 let syncMsg = 'Saved on this device';
 // Where boards are kept matters on iPad: the Home Screen app and a Safari tab each have their own, separate boards.
-const APPV = 'v34';
+const APPV = 'v35';
 const WHERE = window.claude ? '' : (matchMedia('(display-mode: standalone)').matches || navigator.standalone) ? 'Home Screen app' : 'Safari tab (its boards are separate from the Home Screen app)';
 function setSync(m){syncMsg = m; const el = $('#sync'); if(el) el.textContent = m + (WHERE ? ' \u00b7 ' + metas.size + ' board' + (metas.size === 1 ? '' : 's') + ' \u00b7 ' + WHERE + ' \u00b7 ' + APPV : '')}
 
@@ -1796,7 +1796,7 @@ const FLOWS = {
       'Response inspected: DLP + threat protection',
       'Response returned to the calling app / agent',
       'Every call logged in Netskope']},
-  swg: {name: 'NG-SWG', hub: /new\s*edge/, map: STD_MAP, need: 'a Netskope Client at the bottom, GenAI App / AI in SaaS icons at the top and NewEdge in between',
+  swg: {name: 'NG-SWG', hub: /new\s*edge/, map: STD_MAP, side: 'right', need: 'a Netskope Client at the bottom, GenAI App / AI in SaaS icons at the top and NewEdge in between',
     pick(ic, L, cx, cy){const cl = ic.filter(i => /client/.test(L(i))).sort((a, b) => cy(b) - cy(a))[0]; if(!cl) return null;
       return {left: [cl], right: ic.filter(i => i !== cl && cy(i) < cy(cl) && /genai|saas|\bapps?\b|ai in/.test(L(i)) && !/client|edge|swg/.test(L(i)))}},
     steps: [
@@ -1853,9 +1853,15 @@ function addFlow(kind){
       if(vertical) txt(CIRC(n), gb.x - fs * 1.1, gw.y + gw.h / 2 + off, {center: 1, c: color(n), b: 1, fst: n});
       else txt(CIRC(n), gw.x + gw.w / 2 + off, gb.y + gb.h + fs * .9, {center: 1, c: color(n), b: 1, fst: n})})}
   // the steps, as short numbered lines under the diagram
-  {const all = [...srcs, ...dsts, gw].map(bbox), x0 = Math.min(...all.map(b => b.x)), y0 = Math.max(...all.map(b => b.y + b.h)) + fs * 2.4, f2 = clamp(fs * .9, 14, 48);
+  {const all = [...srcs, ...dsts, gw, ...out.filter(i => i.t === 't')].map(bbox), f2 = clamp(fs * .9, 14, 48);
+    const x0 = F.side === 'right' ? Math.max(...all.map(b => b.x + b.w)) + fs * 3 : Math.min(...all.map(b => b.x)), y0 = F.side === 'right' ? Math.min(...all.map(b => b.y)) : Math.max(...all.map(b => b.y + b.h)) + fs * 2.4;
     const hd = txt(F.name + ' traffic flow', x0, y0, {fs: f2 * 1.15, b: 1});
-    let y = y0 + hd.h + f2 * .4; F.steps.forEach((t, i) => {const it = txt(CIRC(i + 1) + ' ' + t, x0, y, {fs: f2, c: '#374151', fst: i + 1}); y += it.h})}
+    // beside the diagram, long steps wrap so the list stays about as wide as the diagram
+    const maxW = F.side === 'right' ? Math.max(f2 * 14, (Math.max(...all.map(b => b.x + b.w)) - Math.min(...all.map(b => b.x))) * .75) : Infinity;
+    const wrap = t => {if(maxW === Infinity) return t; const words = t.split(' '), lines = []; let cur = '';
+      for(const w of words){const nx = cur ? cur + ' ' + w : w; if(cur && measure(nx, f2, {}).w > maxW){lines.push(cur); cur = '\u2003 ' + w} else cur = nx}
+      if(cur) lines.push(cur); return lines.join('\n')};
+    let y = y0 + hd.h + f2 * .4; F.steps.forEach((t, i) => {const it = txt(wrap(CIRC(i + 1) + ' ' + t), x0, y, {fs: f2, c: '#374151', fst: i + 1}); y += it.h + (maxW === Infinity ? 0 : f2 * .35)})}
   commit([...out.filter(i => i.t === 'l'), ...list, ...out.filter(i => i.t !== 'l')]);
   flowStart();
 }
