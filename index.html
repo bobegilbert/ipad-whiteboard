@@ -26,10 +26,13 @@ svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.9;stroke
 
 #dock{position:fixed;z-index:20;display:flex;align-items:center;gap:2px;padding:6px;background:var(--dock);color:var(--ink);border-radius:18px;box-shadow:0 10px 30px rgba(15,20,30,.28),0 1px 3px rgba(15,20,30,.3);touch-action:none;max-width:calc(100vw - 24px);max-height:calc(100dvh - 24px);overflow:auto;scrollbar-width:none;transition:box-shadow .15s}
 #dock::-webkit-scrollbar{display:none}
-#dock[data-edge=top]{top:calc(12px + env(safe-area-inset-top));left:50%;transform:translateX(-50%)}
+#dock[data-edge=top]{top:calc(16px + env(safe-area-inset-top));left:50%;transform:translateX(-50%)}
 #dock[data-edge=bottom]{bottom:calc(12px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%)}
-#dock[data-edge=left]{left:calc(12px + env(safe-area-inset-left));top:50%;transform:translateY(-50%);flex-direction:column}
-#dock[data-edge=right]{right:calc(12px + env(safe-area-inset-right));top:50%;transform:translateY(-50%);flex-direction:column}
+#dock[data-edge=left]{left:calc(12px + env(safe-area-inset-left));top:calc(50% + (env(safe-area-inset-top) - env(safe-area-inset-bottom)) / 2);transform:translateY(-50%);flex-direction:column}
+#dock[data-edge=right]{right:calc(12px + env(safe-area-inset-right));top:calc(50% + (env(safe-area-inset-top) - env(safe-area-inset-bottom)) / 2);transform:translateY(-50%);flex-direction:column}
+#dock[data-edge=left],#dock[data-edge=right]{max-height:calc(100dvh - 40px - env(safe-area-inset-top) - env(safe-area-inset-bottom));padding:5px;gap:0}
+#dock[data-edge=left] .b,#dock[data-edge=right] .b{height:38px}
+#dock[data-edge=left] .grip,#dock[data-edge=right] .grip{height:26px}
 #dock.free{left:var(--fx)!important;top:var(--fy)!important;right:auto!important;bottom:auto!important;transform:none!important;box-shadow:0 18px 50px rgba(15,20,30,.4)}
 #dock[hidden]{display:none}
 .b{flex:none;width:42px;height:42px;border:0;border-radius:12px;background:none;display:grid;place-items:center;color:var(--ink);position:relative}
@@ -38,9 +41,9 @@ svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.9;stroke
 .b:focus-visible,.pop button:focus-visible,.sheet button:focus-visible{outline:2px solid #8fb0ff;outline-offset:1px}
 .b:disabled{opacity:.35;cursor:default;background:none}
 .grip{color:var(--mute);cursor:grab;width:30px}
-#dock[data-edge=left] .grip,#dock[data-edge=right] .grip{width:42px;height:30px}
+#dock[data-edge=left] .grip,#dock[data-edge=right] .grip{width:42px}
 .sep{flex:none;width:1px;height:26px;background:var(--line);margin:0 4px}
-#dock[data-edge=left] .sep,#dock[data-edge=right] .sep{width:26px;height:1px;margin:4px 0}
+#dock[data-edge=left] .sep,#dock[data-edge=right] .sep{width:26px;height:1px;margin:3px 0}
 .sw{width:24px;height:24px;border-radius:50%;box-shadow:0 0 0 2px var(--dock),0 0 0 3.5px rgba(255,255,255,.55)}
 .dot{border-radius:50%;background:var(--ink)}
 .stampic{width:28px;height:28px;object-fit:contain;pointer-events:none}
