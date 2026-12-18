@@ -258,7 +258,7 @@ function toast(msg, ms = 3200){const t = $('#toast'); t.textContent = msg; t.cla
 const toW = (sx, sy) => ({x: (sx - view.x) / view.z, y: (sy - view.y) / view.z});
 const r1 = v => Math.round(v * 10) / 10;
 function norm(it){if(it.w < 0){it.x += it.w; it.w = -it.w} if(it.h < 0){it.y += it.h; it.h = -it.h} return it}
-const lfsOf = it => clamp(Math.min(it.w, it.h) * .16, 12, 64);
+const lfsOf = it => clamp(it.h * .16, 12, 64);   // icons of the same height get the same label size
 function labelBox(it){if(!it.label) return null; const fs = lfsOf(it), m = measure(it.label, fs); return {fs, w: m.w, h: m.h + fs * .3}}
 function bbox(it){
   if(it.t === 'i'){const L = labelBox(it); if(!L) return {x: it.x, y: it.y, w: it.w, h: it.h};
@@ -450,13 +450,24 @@ function arrange(n, line, ax){
   return line.map(o => {const np = r1(pos.get(o).p), nq = r1(cross); if(o === n) return {...n, [P]: np, [Q]: nq};
     return np === o[P] && nq === o[Q] ? null : {...o, [P]: np, [Q]: nq}}).filter(Boolean);
 }
+// After resizing an icon by hand on a grid board, the other icons in its row take the same height and keep their spacing.
+function resizeRow(n){
+  const row = lineOf(n, 'x').list.filter(o => o.t === 'i'); if(row.length < 2) return [];
+  const orig = new Map(items.map(i => [i.id, i])), sorted = [...row].sort((a, b) => a.x - b.x), idx = sorted.indexOf(n);
+  const gapOf = (a, b) => {const A = orig.get(a.id) || a, Bb = orig.get(b.id) || b; return Math.max(8, Bb.x - (A.x + A.w))};
+  const fit = o => {if(o === n) return n; const k = n.h / o.h; return {...o, w: r1(o.w * k), h: n.h, y: n.y}};
+  const res = new Map([[n.id, n]]);
+  for(let i = idx + 1; i < sorted.length; i++){const pv = res.get(sorted[i - 1].id), m = fit(sorted[i]); m.x = r1(pv.x + pv.w + gapOf(sorted[i - 1], sorted[i])); res.set(m.id, m)}
+  for(let i = idx - 1; i >= 0; i--){const nx = res.get(sorted[i + 1].id), m = fit(sorted[i]); m.x = r1(nx.x - gapOf(sorted[i], sorted[i + 1]) - m.w); res.set(m.id, m)}
+  res.delete(n.id); return [...res.values()];
+}
 function matchSize(n){
   let best = null, bd = Infinity;
   for(const o of items){if(o.t !== 'i' || o.id === n.id) continue;
     const gx = Math.max(0, o.x - (n.x + n.w), n.x - (o.x + o.w)), gy = Math.max(0, o.y - (n.y + n.h), n.y - (o.y + o.h)), d = Math.hypot(gx, gy);
     if(d <= Math.max(o.w, o.h) * .75 && d < bd){bd = d; best = o}}
   if(!best) return n;
-  const k = Math.max(best.w, best.h) / Math.max(n.w, n.h); if(Math.abs(k - 1) < .03) return n;
+  const k = best.h / n.h; if(Math.abs(k - 1) < .02) return n;   // same icon height, so icons and labels line up
   const cx = n.x + n.w / 2, cy = n.y + n.h / 2, w = n.w * k, h = n.h * k;
   return {...n, w: r1(w), h: r1(h), x: r1(cx - w / 2), y: r1(cy - h / 2)};
 }
@@ -581,8 +592,9 @@ function endAction(e){
     if(tap) clearSel(); else setSel(items.filter(i => overlaps(bbox(i), r)).map(i => i.id)); redraw()}
   else if(a.mode === 'drag' || a.mode === 'resize'){hidden = new Set();
     if(tap && a.mode === 'drag'){redraw(); if(a.wasSel && a.orig.t === 't') startText(null, a.orig); else if(a.wasSel && a.orig.t === 'i') startLabel(a.orig); return}
-    let n = a.preview; if(n.t === 'i'){if(a.mode === 'resize') n = {...n, rs: 1}; else if(!n.rs) n = matchSize(n)}
+    let n = a.preview; if(n.t === 'i'){if(a.mode === 'resize') n = {...n, rs: 1}; else n = matchSize(n)}
     const ch = new Map([[n.id, n]]); if(a.mode === 'drag' && snapOn() && alignable(n)) for(const x of snapAlign(n)) ch.set(x.id, x);
+    if(a.mode === 'resize' && n.t === 'i' && snapOn()) for(const x of resizeRow(n)) ch.set(x.id, x);
     commit(items.map(i => ch.get(i.id) || i))}
   else redraw();
 }
@@ -1491,7 +1503,7 @@ function renderPrez(c, Wd, Hd, t, m, yaw){
   const B = prezBounds();
   if(!B){c.font = '500 20px ' + FONT; c.textAlign = 'center'; c.fillStyle = 'rgba(255,255,255,.6)'; c.fillText('Draw something on the board to see it here.', Wd / 2, Hd / 2); drawT(); c.restore(); return}
   const pad = Math.min(Wd, Hd) * .045, avail = {x: pad, y: top, w: Wd - pad * 2, h: Hd - top - pad};
-  let s = Math.min(avail.w / B.w, avail.h / B.h, 2.2) * (1 - .22 * m);
+  let s = Math.min(avail.w / B.w, avail.h / B.h, 4) * (1 - .22 * m);
   const cx = B.x + B.w / 2, cy = B.y + B.h / 2, SX = avail.x + avail.w / 2, SY = avail.y + avail.h / 2 + m * avail.h * .12;
   const tilt = m * .74, ct = Math.cos(tilt), stl = Math.sin(tilt), cy_ = Math.cos(yaw), sy_ = Math.sin(yaw), F = Math.max(Wd, Hd) * 1.25;
   const P = (x, y, z = 0) => {const u0 = (x - cx) * s, v0 = (y - cy) * s, u = u0 * cy_ - v0 * sy_, v = u0 * sy_ + v0 * cy_;
