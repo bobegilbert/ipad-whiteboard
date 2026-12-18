@@ -22,3 +22,5 @@ on the iPad, open **More → Present on Mac → Start presenting**. On the Mac, 
 The Mac window follows the iPad live (drawing, shapes, text, pan and zoom); double-click or press F for full screen.
 The link goes directly between the two devices, using the free PeerJS service (peerjs.com) to find each other.
 `peerjs.min.js` is PeerJS 1.5.5 (MIT license).
+
+The board title uses the Caveat font (SIL Open Font License), embedded in index.html.
