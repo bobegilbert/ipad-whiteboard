@@ -195,8 +195,7 @@ body.viewer #pbar{display:none}
   <button class="b" id="undo" aria-label="Undo" title="Undo"><svg viewBox="0 0 24 24"><path d="M9 14L4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg></button>
   <button class="b" id="redo" aria-label="Redo" title="Redo"><svg viewBox="0 0 24 24"><path d="M15 14l5-5-5-5"/><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13"/></svg></button>
   <div class="sep"></div>
-  <button class="b" id="playBtn" aria-label="Play: presentation view" title="Play: presentation view"><svg viewBox="0 0 24 24"><path d="M8 5.5v13l10.5-6.5z" style="fill:currentColor;stroke:none"/></svg></button>
-  <button class="b" id="flowBtn" aria-label="Add AI Gateway traffic flow" title="Add AI Gateway traffic flow"><svg viewBox="0 0 24 24"><rect x="2.5" y="9" width="5" height="6" rx="1.2"/><rect x="16.5" y="9" width="5" height="6" rx="1.2"/><path d="M9.5 10.5h5M12.5 8.5l2 2-2 2" /><path d="M14.5 13.5h-5M11.5 15.5l-2-2 2-2" stroke-dasharray="0"/></svg></button>
+  <button class="b" id="flowBtn" aria-label="Traffic flows" title="Traffic flows"><svg viewBox="0 0 24 24"><rect x="2.5" y="9" width="5" height="6" rx="1.2"/><rect x="16.5" y="9" width="5" height="6" rx="1.2"/><path d="M9.5 10.5h5M12.5 8.5l2 2-2 2" /><path d="M14.5 13.5h-5M11.5 15.5l-2-2 2-2" stroke-dasharray="0"/></svg></button>
   <button class="b" id="swBtn" aria-label="Switch to the other board (B)" title="Switch to the other board (B)"><svg viewBox="0 0 24 24"><path d="M4 8h13l-3.5-3.5M20 16H7l3.5 3.5"/></svg></button>
   <button class="b" id="boardsBtn" aria-label="Boards" title="Boards"><svg viewBox="0 0 24 24"><rect x="3.5" y="7.5" width="13" height="13" rx="2"/><path d="M7.5 3.5h11a2 2 0 0 1 2 2v11"/></svg></button>
   <button class="b" id="fsBtn" aria-label="Full screen" title="Full screen"><svg viewBox="0 0 24 24" id="fsIc"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
@@ -1230,7 +1229,7 @@ const cloud = {
 };
 let syncMsg = 'Saved on this device';
 // Where boards are kept matters on iPad: the Home Screen app and a Safari tab each have their own, separate boards.
-const APPV = 'v29';
+const APPV = 'v30';
 const WHERE = window.claude ? '' : (matchMedia('(display-mode: standalone)').matches || navigator.standalone) ? 'Home Screen app' : 'Safari tab (its boards are separate from the Home Screen app)';
 function setSync(m){syncMsg = m; const el = $('#sync'); if(el) el.textContent = m + (WHERE ? ' \u00b7 ' + metas.size + ' board' + (metas.size === 1 ? '' : 's') + ' \u00b7 ' + WHERE + ' \u00b7 ' + APPV : '')}
 
@@ -1695,34 +1694,52 @@ async function prezGif(){
    Steps follow Netskope's AI Gateway docs (docs.netskope.com/en/ai-gateway-overview): apps and agents send AI traffic to the
    gateway instead of straight to the LLM; it checks token authentication, access policy and rate limits, inspects the prompt
    with DLP and guardrails, forwards it to the LLM, inspects the response the same way, and logs it all to the Netskope console. */
-const FLOW_STEPS = [
-  'App / agent sends the prompt to AI Gateway, not straight to the LLM',
-  'Gateway checks token auth, access policy and rate limits',
-  'Prompt inspected: DLP + guardrails (prompt injection, unsafe content)',
-  'Allowed prompt forwarded to the LLM',
-  'LLM response inspected: DLP + guardrails',
-  'Safe response returned to the app / agent',
-  'Every request logged to the Netskope console (logs, dashboards)'];
+// Each flow: how to find the icons on the left and right, the hub icon in the middle, and the steps.
+// AI Gateway steps follow docs.netskope.com/en/ai-gateway-overview. The Agentic Reverse Proxy is in beta with no public docs:
+// its steps come from Bob's description (register the destination, Netskope issues a routed URL, every call runs through the
+// proxy for DLP, threat protection and logging before forwarding).
+const FLOWS = {
+  gw: {name: 'AI Gateway', hub: /ai\s*gateway/, need: 'an app or agent on the left and an LLM on the right',
+    pick(ic, L, cx){const llm = ic.filter(i => /\bllms?\b|model/.test(L(i))); if(!llm.length) return null; const lx = Math.min(...llm.map(cx));
+      return {left: ic.filter(i => cx(i) < lx && /\bapps?\b|agents?|genai|saas/.test(L(i))), right: llm}},
+    steps: [
+      'App / agent sends the prompt to AI Gateway, not straight to the LLM',
+      'Gateway checks token auth, access policy and rate limits',
+      'Prompt inspected: DLP + guardrails (prompt injection, unsafe content)',
+      'Allowed prompt forwarded to the LLM',
+      'LLM response inspected: DLP + guardrails',
+      'Safe response returned to the app / agent',
+      'Every request logged to the Netskope console (logs, dashboards)']},
+  arp: {name: 'Agentic Reverse Proxy', hub: /agentic\s*reverse\s*proxy|reverse\s*proxy/, need: 'an agent and an MCP server on the left and on the right',
+    pick(ic, L, cx){const c = ic.filter(i => /agents?\b|\bmcp\b|saas|\bapps?\b/.test(L(i)) && !/broker|proxy|gateway|private/.test(L(i))); if(c.length < 2) return null;
+      const xs = c.map(cx), mid = (Math.min(...xs) + Math.max(...xs)) / 2; return {left: c.filter(i => cx(i) < mid), right: c.filter(i => cx(i) >= mid)}},
+    steps: [
+      'SaaS app / cloud agent calls the routed URL, with no endpoint, browser or forward proxy involved',
+      'Proxy matches the routed URL to the agent / MCP server registered in Netskope',
+      'Call inspected: DLP + threat protection',
+      'Clean call forwarded to the destination agent / MCP server',
+      'Response inspected: DLP + threat protection',
+      'Response returned to the calling app / agent',
+      'Every call logged in Netskope']}
+};
 const CIRC = n => String.fromCharCode(0x2460 + n - 1);
 function lblOf(it){if(it.label) return it.label; const s = shapes.find(s => s.id === it.s); return s ? (s.label || s.name || '') : ''}
-function addFlow(){
-  if(!board) return; const ic = items.filter(i => i.t === 'i'), L = i => lblOf(i).toLowerCase();
-  const isGw = i => /ai\s*gateway/.test(L(i)), isLlm = i => /\bllms?\b|model/.test(L(i)) && !isGw(i);
-  const cx = i => i.x + i.w / 2, cy = i => i.y + i.h / 2;
-  const llms = ic.filter(isLlm); if(!llms.length){toast('Place an LLM icon on the right and an app or agent on the left, then tap this again.', 4500); return}
-  const lx = Math.min(...llms.map(cx));
-  const srcs = ic.filter(i => !isGw(i) && !isLlm(i) && cx(i) < lx && /\bapps?\b|agents?|genai|saas/.test(L(i)));
-  if(!srcs.length){toast('Place an app or agent icon to the left of the LLM, then tap this again.', 4500); return}
-  let list = items.filter(i => !i.fl || i.fl !== 1), gw = ic.find(isGw);
-  const ref = llms[0], H = ref.h;
+function addFlow(kind){
+  const F = FLOWS[kind]; if(!board || !F) return; const L = i => lblOf(i).toLowerCase(), isHub = i => F.hub.test(L(i));
+  const ic = items.filter(i => i.t === 'i'), cx = i => i.x + i.w / 2, cy = i => i.y + i.h / 2;
+  const sides = F.pick(ic.filter(i => !isHub(i)), L, cx);
+  if(!sides || !sides.left.length || !sides.right.length){toast('For the ' + F.name + ' flow, place ' + F.need + ', then try again.', 5000); return}
+  const srcs = sides.left, dsts = sides.right;
+  let list = items.filter(i => !i.fl || i.fl !== 1), gw = ic.find(isHub);
+  const H = dsts[0].h;
   if(!gw){
-    const sh = shapes.find(s => /ai\s*gateway/i.test((s.label || '') + ' ' + (s.name || '')));
-    const left = Math.max(...srcs.map(i => i.x + i.w)), right = Math.min(...llms.map(i => i.x)), mid = (left + right) / 2;
-    const yc = [...srcs, ...llms].reduce((a, i) => a + cy(i), 0) / (srcs.length + llms.length);
-    if(sh){const w = r1(sh.w * H / sh.h); gw = {id: rid(), t: 'i', s: sh.id, x: r1(mid - w / 2), y: r1(yc - H / 2), w, h: H, label: sh.label || 'AI Gateway', fl: 2}; if(sh.trim) gw.tr = 1}
+    const sh = shapes.find(s => F.hub.test(((s.label || '') + ' ' + (s.name || '')).toLowerCase().replace(/-/g, ' ')));
+    const left = Math.max(...srcs.map(i => i.x + i.w)), right = Math.min(...dsts.map(i => i.x)), mid = (left + right) / 2;
+    const yc = [...srcs, ...dsts].reduce((a, i) => a + cy(i), 0) / (srcs.length + dsts.length);
+    if(sh){const w = r1(sh.w * H / sh.h); gw = {id: rid(), t: 'i', s: sh.id, x: r1(mid - w / 2), y: r1(yc - H / 2), w, h: H, label: sh.label || F.name, fl: 2}; if(sh.trim) gw.tr = 1}
     else {gw = {id: rid(), t: 'r', c: '#2563eb', sw: 3, x: r1(mid - H / 2), y: r1(yc - H / 2), w: H, h: H, fl: 2}}
     list.push(gw);
-    if(gw.t === 'r'){const fs = clamp(H * .16, 12, 64), m = measure('AI Gateway', fs, {}); list.push({id: rid(), t: 't', text: 'AI Gateway', fs, c: '#1d1d1f', x: r1(gw.x + gw.w / 2 - m.w / 2), y: r1(gw.y + gw.h + fs * .3), w: r1(m.w), h: r1(m.h), fl: 1})}
+    if(gw.t === 'r'){const fs = clamp(H * .16, 12, 64), m = measure(F.name, fs, {}); list.push({id: rid(), t: 't', text: F.name, fs, c: '#1d1d1f', x: r1(gw.x + gw.w / 2 - m.w / 2), y: r1(gw.y + gw.h + fs * .3), w: r1(m.w), h: r1(m.h), fl: 1})}
   }
   const fs = clamp(H * .17, 14, 60), lw = clamp(H * .018, 2.5, 6), REQ = '#2563eb', RES = '#16a34a';
   const out = [], txt = (text, x, y, o = {}) => {const st2 = {fs, ...o}, m = measure(text, st2.fs, st2); const it = {id: rid(), t: 't', text, fs: st2.fs, c: o.c || '#1d1d1f', x: r1(o.center ? x - m.w / 2 : x), y: r1(o.center ? y - m.h / 2 : y), w: r1(m.w), h: r1(m.h), fl: 1}; if(o.b) it.b = 1; if(o.fst) it.fst = o.fst; out.push(it); return it};
@@ -1736,15 +1753,20 @@ function addFlow(){
     if(resN) txt(CIRC(resN), mx + nx * g, my + ny * g, {center: 1, c: RES, b: 1, fst: resS});
   };
   [...srcs].sort((a, b) => a.y - b.y).forEach((s, i) => hop(s, gw, i ? 0 : 1, i ? 0 : 6, 1, 6));   // number each step once
-  [...llms].sort((a, b) => a.y - b.y).forEach((l, i) => hop(gw, l, i ? 0 : 4, i ? 0 : 5, 4, 5));
-  // steps that happen inside the gateway
+  [...dsts].sort((a, b) => a.y - b.y).forEach((l, i) => hop(gw, l, i ? 0 : 4, i ? 0 : 5, 4, 5));
+  // steps that happen inside the hub
   {const gb = bbox(gw); txt(CIRC(2), gw.x + gw.w / 2 - fs * .7, gw.y - fs * 1.1, {center: 1, c: REQ, b: 1, fst: 2}); txt(CIRC(3), gw.x + gw.w / 2 + fs * .7, gw.y - fs * 1.1, {center: 1, c: REQ, b: 1, fst: 3}); txt(CIRC(7), gw.x + gw.w / 2, gb.y + gb.h + fs * .9, {center: 1, c: '#6b7280', b: 1, fst: 7})}
   // the steps, as short numbered lines under the diagram
-  {const all = [...srcs, ...llms, gw].map(bbox), x0 = Math.min(...all.map(b => b.x)), y0 = Math.max(...all.map(b => b.y + b.h)) + fs * 2.4, f2 = clamp(fs * .9, 14, 48);
-    const hd = txt('AI Gateway traffic flow', x0, y0, {fs: f2 * 1.15, b: 1});
-    let y = y0 + hd.h + f2 * .4; FLOW_STEPS.forEach((t, i) => {const it = txt(CIRC(i + 1) + ' ' + t, x0, y, {fs: f2, c: '#374151', fst: i + 1}); y += it.h})}
+  {const all = [...srcs, ...dsts, gw].map(bbox), x0 = Math.min(...all.map(b => b.x)), y0 = Math.max(...all.map(b => b.y + b.h)) + fs * 2.4, f2 = clamp(fs * .9, 14, 48);
+    const hd = txt(F.name + ' traffic flow', x0, y0, {fs: f2 * 1.15, b: 1});
+    let y = y0 + hd.h + f2 * .4; F.steps.forEach((t, i) => {const it = txt(CIRC(i + 1) + ' ' + t, x0, y, {fs: f2, c: '#374151', fst: i + 1}); y += it.h})}
   commit([...out.filter(i => i.t === 'l'), ...list, ...out.filter(i => i.t !== 'l')]);
   flowStart();
+}
+function openFlows(){
+  const html = `<div class="flowmenu"><h3>Traffic flows</h3>${Object.entries(FLOWS).map(([k, F]) => `<button class="btn" data-flow="${k}" style="display:block;width:100%;text-align:left;margin-top:8px"><b>${esc(F.name)}</b><br><small style="opacity:.7">Needs ${esc(F.need)}</small></button>`).join('')}</div>`;
+  openPop($('#flowBtn'), html, 'flows'); if(pop.hidden) return;
+  pop.querySelectorAll('[data-flow]').forEach(b => b.onclick = () => {closePop(); addFlow(b.dataset.flow)});
 }
 // Building the flow one step at a time: each step's lines draw themselves, then its bullet appears; the next step follows 10 s later.
 // Everything is already on the board; this only decides what is shown while the build runs (on the iPad, the Mac viewer and in Play).
@@ -1761,9 +1783,9 @@ function flowView(list){
 function flowLoop(){if(!flowRun) return; if(flowElapsed() > (FLOW_N - 1) * FLOW_STEP + FLOW_DRAW + 200){flowStop(); return} needBase = true; tick(); flowRun.raf = requestAnimationFrame(flowLoop)}
 function flowStart(t0){flowStop(true); flowRun = {t0: t0 ?? performance.now()}; flowLabel(); flowLoop(); if(typeof liveKick === 'function' && !VIEWER) liveKick()}
 function flowStop(quiet){if(!flowRun) return; cancelAnimationFrame(flowRun.raf); flowRun = null; flowLabel(); redraw(); if(!quiet && !VIEWER && typeof liveKick === 'function') liveKick()}
-function flowLabel(){const b = $('#flowBtn'); if(!b) return; b.classList.toggle('on', !!flowRun); b.title = flowRun ? 'Show the whole flow now' : 'Add AI Gateway traffic flow'}
-$('#flowBtn').onclick = () => {if(flowRun){flowStop(); return} addFlow()};
-$('#playBtn').onclick = () => {openPrez(prez.target ? '3d' : '2d'); if(LS.get('prezFs', false)) prezFs(true); prezFsLabel()};
+function flowLabel(){const b = $('#flowBtn'); if(!b) return; b.classList.toggle('on', !!flowRun); b.title = flowRun ? 'Show the whole flow now' : 'Traffic flows'}
+$('#flowBtn').onclick = () => {if(flowRun){flowStop(); return} openFlows()};
+if($('#playBtn')) $('#playBtn').onclick = () => {openPrez(prez.target ? '3d' : '2d'); if(LS.get('prezFs', false)) prezFs(true); prezFsLabel()};
 $('#prez').addEventListener('pointerdown', prezUi); $('#prez').addEventListener('pointermove', prezUi);
 $('#prez').querySelectorAll('[data-pm]').forEach(b => b.onclick = () => openPrez(b.dataset.pm));
 async function prezFs(on){
