@@ -1,0 +1,1217 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Whiteboard">
+<title>Whiteboard</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" type="image/png" href="icon-192.png">
+<meta name="theme-color" content="#ffffff">
+
+<meta name="claude:search" content="A minimalist whiteboard for iPad and touch screens: draw with a pencil or finger, pick colors and line thickness, and add squares, circles, lines, typed text and your own PNG stamps with labels underneath. The dark toolbar dock can be dragged and pinned to any edge of the screen. Several boards can be saved and reopened, and the board can go full screen for screen sharing, and boards can be exported as PNG images. Similar to a sketchpad or digital chalkboard.">
+<style>
+:root{--dock:#1c1f24;--dock2:#2a2e35;--ink:#f3f4f6;--mute:#9aa1ad;--acc:#2f6bff;--line:#3a3f48;--danger:#ff5a5f;color-scheme:light}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;overflow:hidden;background:#fff;font:15px/1.4 -apple-system,BlinkMacSystemFont,"SF Pro Text","Inter",system-ui,sans-serif;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;overscroll-behavior:none}
+#stage{position:fixed;inset:0;touch-action:none;background:#fff}
+#stage canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+#live{pointer-events:none}
+button{font:inherit;color:inherit;cursor:pointer}
+svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
+
+#dock{position:fixed;z-index:20;display:flex;align-items:center;gap:2px;padding:6px;background:var(--dock);color:var(--ink);border-radius:18px;box-shadow:0 10px 30px rgba(15,20,30,.28),0 1px 3px rgba(15,20,30,.3);touch-action:none;max-width:calc(100vw - 24px);max-height:calc(100dvh - 24px);overflow:auto;scrollbar-width:none;transition:box-shadow .15s}
+#dock::-webkit-scrollbar{display:none}
+#dock[data-edge=top]{top:calc(16px + env(safe-area-inset-top));left:50%;transform:translateX(-50%)}
+#dock[data-edge=bottom]{bottom:calc(12px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%)}
+#dock[data-edge=left]{left:calc(12px + env(safe-area-inset-left));top:calc(50% + (env(safe-area-inset-top) - env(safe-area-inset-bottom)) / 2);transform:translateY(-50%);flex-direction:column}
+#dock[data-edge=right]{right:calc(12px + env(safe-area-inset-right));top:calc(50% + (env(safe-area-inset-top) - env(safe-area-inset-bottom)) / 2);transform:translateY(-50%);flex-direction:column}
+#dock[data-edge=left],#dock[data-edge=right]{max-height:calc(100dvh - 40px - env(safe-area-inset-top) - env(safe-area-inset-bottom));padding:5px;gap:0}
+#dock[data-edge=left] .b,#dock[data-edge=right] .b{height:38px}
+#dock[data-edge=left] .grip,#dock[data-edge=right] .grip{height:26px}
+#dock.free{left:var(--fx)!important;top:var(--fy)!important;right:auto!important;bottom:auto!important;transform:none!important;box-shadow:0 18px 50px rgba(15,20,30,.4)}
+#dock[hidden]{display:none}
+.b{flex:none;width:42px;height:42px;border:0;border-radius:12px;background:none;display:grid;place-items:center;color:var(--ink);position:relative}
+.b:hover{background:var(--dock2)}
+.b.on{background:var(--acc);color:#fff}
+.b:focus-visible,.pop button:focus-visible,.sheet button:focus-visible{outline:2px solid #8fb0ff;outline-offset:1px}
+.b:disabled{opacity:.35;cursor:default;background:none}
+.grip{color:var(--mute);cursor:grab;width:30px}
+#dock[data-edge=left] .grip,#dock[data-edge=right] .grip{width:42px}
+.sep{flex:none;width:1px;height:26px;background:var(--line);margin:0 4px}
+#dock[data-edge=left] .sep,#dock[data-edge=right] .sep{width:26px;height:1px;margin:3px 0}
+.sw{width:24px;height:24px;border-radius:50%;box-shadow:0 0 0 2px var(--dock),0 0 0 3.5px rgba(255,255,255,.55)}
+.dot{border-radius:50%;background:var(--ink)}
+.stampic{width:28px;height:28px;object-fit:contain;pointer-events:none}
+
+#hint{position:fixed;z-index:19;background:rgba(47,107,255,.18);border:2px dashed rgba(47,107,255,.6);border-radius:14px;pointer-events:none;display:none}
+#peek{position:fixed;z-index:20;right:calc(12px + env(safe-area-inset-right));bottom:calc(12px + env(safe-area-inset-bottom));width:44px;height:44px;border-radius:50%;border:0;background:rgba(28,31,36,.55);color:#fff;display:grid;place-items:center}
+#peek[hidden]{display:none}
+
+.pop{position:fixed;z-index:30;background:var(--dock);color:var(--ink);border-radius:16px;padding:12px;box-shadow:0 14px 40px rgba(15,20,30,.35);max-width:calc(100vw - 16px);max-height:calc(100dvh - 16px);overflow:auto}
+.pop[hidden]{display:none}
+.pop h3{margin:0 0 8px;font-size:13px;font-weight:600;color:var(--mute)}
+.pal{display:grid;grid-template-columns:repeat(5,40px);gap:8px}
+.pal button{width:40px;height:40px;border-radius:50%;border:0;box-shadow:inset 0 0 0 1px rgba(255,255,255,.15)}
+.pal button.on{box-shadow:0 0 0 2px var(--dock),0 0 0 4px #fff}
+.cust{display:flex;align-items:center;gap:10px;margin-top:12px;font-size:14px;color:var(--mute)}
+.cust input{width:44px;height:32px;border:0;padding:0;background:none}
+.sizes{display:flex;gap:6px}
+.sizes button{width:46px;height:46px;border-radius:12px;border:0;background:var(--dock2);display:grid;place-items:center}
+.sizes button.on{background:var(--acc)}
+.sizes span{background:#fff;border-radius:50%;display:block}
+input[type=range]{width:100%;margin-top:12px;accent-color:var(--acc);height:28px}
+.grid{display:grid;grid-template-columns:repeat(6,52px);gap:6px 4px}
+.cell{display:flex;flex-direction:column;align-items:center;gap:3px}
+.cap{font-size:9px;line-height:1.15;color:#c9ced6;width:52px;text-align:center;white-space:normal;overflow-wrap:normal;word-break:normal;hyphens:none;overflow:hidden;min-height:10px}
+.led{display:flex;gap:8px;align-items:center;margin-top:12px;padding-top:12px;border-top:1px solid var(--line)}
+.led input{flex:1;font:inherit;font-size:16px;padding:8px 10px;border-radius:9px;border:1px solid var(--line);background:var(--dock2);color:var(--ink);min-width:0;-webkit-user-select:text;user-select:text}
+.led .link{color:var(--danger)}
+.psec{margin-top:10px;border-radius:10px}.psec.drop{outline:2px dashed var(--acc);outline-offset:4px;background:rgba(47,107,255,.12)}
+.tile[data-id]{touch-action:none}
+.tile.ghost{position:fixed;z-index:70;pointer-events:none;opacity:.9;box-shadow:0 8px 24px rgba(0,0,0,.4);transform:scale(1.1)}.psec:first-of-type{margin-top:0}
+.psec h4{margin:0 0 6px;font-size:13px;font-weight:600;color:var(--ink)}
+.secname{display:block;width:100%;font:inherit;font-size:16px;font-weight:600;padding:6px 8px;margin:0 0 6px;border-radius:8px;border:1px solid var(--line);background:var(--dock2);color:var(--ink);-webkit-user-select:text;user-select:text}
+#sMove button{padding:8px;font-size:13px;max-width:110px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.hint2{font-size:13px;color:var(--mute);margin:-4px 0 10px}
+.tile{width:44px;height:44px;border-radius:9px;border:0;background:#fff;display:grid;place-items:center;padding:5px;position:relative}
+.tile img{-webkit-user-drag:none;pointer-events:none;position:absolute;inset:5px;width:calc(100% - 10px);height:calc(100% - 10px);object-fit:contain}
+.tile.on{box-shadow:0 0 0 2px var(--acc)}
+.tile.add{background:var(--dock2);color:var(--ink)}
+.tile .x{position:absolute;top:-5px;right:-5px;width:18px;height:18px;border-radius:50%;background:var(--danger);color:#fff;display:grid;place-items:center;font-size:13px;line-height:1}
+.phead{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;gap:16px}
+.phead h3{margin:0}
+.link{border:0;background:none;color:#8fb0ff;font-size:14px;padding:6px 4px}
+.empty{color:var(--mute);font-size:14px;margin:0 0 10px;max-width:300px}
+.row{display:flex;align-items:center;justify-content:space-between;gap:14px;margin-bottom:10px}
+.row span{font-size:14px;color:var(--mute)}
+.seg{display:flex;background:var(--dock2);border-radius:10px;padding:3px}
+.seg button{border:0;background:none;border-radius:8px;padding:8px 10px;font-size:14px;min-height:36px}
+.seg button.on{background:var(--acc);color:#fff}
+.dashseg{width:100%}.dashseg button{flex:1;display:flex;align-items:center;justify-content:center;gap:6px}
+.mi{display:block;width:100%;text-align:left;border:0;background:var(--dock2);border-radius:10px;padding:12px;margin-top:6px;font-size:15px;min-height:44px}
+.mi.danger{color:var(--danger)}
+.livebox p{margin:0 0 10px;font-size:14px;line-height:1.4;color:var(--mute)}
+.livebox p b{color:#fff;font-weight:600;word-break:break-all}
+.livecode{font:700 34px/1 ui-monospace,Menlo,monospace;letter-spacing:.18em;text-align:center;padding:14px 0;margin:0 0 10px;background:var(--dock2);border-radius:12px;color:#fff}
+.livest{display:flex;align-items:center;gap:8px;font-size:14px;margin:0 0 4px}
+.livest i{width:9px;height:9px;border-radius:50%;background:#8d99ae;flex:none}.livest.ok i{background:#34c759}
+#moreBtn.live::after{content:"";position:absolute;top:7px;right:7px;width:8px;height:8px;border-radius:50%;background:#34c759}
+#moreBtn{position:relative}
+body.viewer #dock,body.viewer #peek,body.viewer #hint,body.viewer #selbar,body.viewer #pop,body.viewer #ta{display:none!important}
+body.viewer.idle,body.viewer.idle *{cursor:none}
+body.viewer #stage{pointer-events:none}
+#vwin{position:fixed;inset:0;z-index:50;display:grid;place-items:center;background:#f4f5f7}
+#vwin[hidden]{display:none}
+#vwin .card{background:#fff;border-radius:20px;padding:28px 28px 24px;width:min(420px,92vw);box-shadow:0 20px 60px rgba(0,0,0,.12);text-align:center;color:#14171c}
+#vwin h1{margin:0 0 6px;font-size:22px}#vwin p{margin:0 0 18px;color:#6b7280;font-size:15px;line-height:1.45}
+#vcode{width:100%;font:700 30px ui-monospace,Menlo,monospace;letter-spacing:.2em;text-align:center;text-transform:uppercase;padding:12px;border:1.5px solid #d6dae1;border-radius:12px;outline:none}
+#vcode:focus{border-color:#2f6bff}
+#vgo{margin-top:14px;width:100%;border:0;border-radius:12px;background:#2f6bff;color:#fff;font-size:16px;font-weight:600;padding:13px}
+#vmsg{margin-top:12px;min-height:20px;font-size:14px;color:#6b7280}
+#vpill{position:fixed;z-index:45;left:16px;bottom:16px;display:flex;gap:10px;align-items:center;background:rgba(28,31,36,.82);color:#fff;border-radius:999px;padding:8px 14px;font-size:13px;transition:opacity .3s}
+#vpill button{border:0;background:none;color:#9cc0ff;font-size:13px;padding:0}
+#vpill.fade{opacity:0;pointer-events:none}
+.mi.danger.arm{background:var(--danger);color:#fff}
+
+#shade{position:fixed;inset:0;z-index:40;background:rgba(12,15,20,.35);display:grid;place-items:center;padding:16px}
+#shade[hidden]{display:none}
+.sheet{background:#fff;color:#14171c;border-radius:20px;width:min(760px,100%);max-height:min(640px,100%);display:flex;flex-direction:column;box-shadow:0 30px 80px rgba(0,0,0,.3)}
+.sheet header{display:flex;align-items:center;gap:12px;padding:18px 20px 12px}
+.sheet h2{margin:0;font-size:22px;font-weight:700;flex:1}
+.sync{font-size:13px;color:#6b7280;padding:0 20px 8px}
+.btn{border:0;border-radius:12px;background:var(--acc);color:#fff;font-weight:600;padding:10px 16px;min-height:44px}
+.btn.ghost{background:#eef0f3;color:#14171c}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:14px;padding:6px 20px 20px;overflow:auto}
+.card{border-radius:14px;border:1px solid #e5e7eb;overflow:hidden;background:#fff;text-align:left;padding:0;display:flex;flex-direction:column}
+.card.cur{border-color:var(--acc);box-shadow:0 0 0 2px var(--acc)}
+.card .th{aspect-ratio:3/2;background:#f6f7f9 center/contain no-repeat;border:0;width:100%;padding:0}
+.card .meta{display:flex;align-items:center;gap:4px;padding:8px 6px 8px 12px}
+.card .nm{flex:1;overflow:hidden}
+.card .nm b{display:block;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.card .nm small{color:#6b7280;font-size:13px}
+.card input{width:100%;font:inherit;font-size:16px;padding:6px 8px;border:1px solid var(--acc);border-radius:8px}
+.ib{border:0;background:none;width:36px;height:36px;border-radius:10px;display:grid;place-items:center;color:#4b5563;flex:none}
+.ib:hover{background:#f1f3f5}
+.ib svg{width:18px;height:18px}
+.ib.del{color:#d33}
+.ib.arm{background:#d33;color:#fff;width:auto;padding:0 10px;font-size:13px;font-weight:600}
+
+#ta{position:fixed;z-index:16;margin:0;padding:0;border:0;outline:1.5px dashed #2f6bff;outline-offset:4px;background:transparent;resize:none;overflow:hidden;white-space:pre;line-height:1.25;font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Inter",system-ui,sans-serif;-webkit-user-select:text;user-select:text;min-width:8px}
+#ta[hidden]{display:none}
+#imgview{position:fixed;inset:0;z-index:60;background:rgba(12,15,20,.85);display:flex;flex-direction:column;align-items:center;gap:12px;padding:16px}
+#imgview img{flex:1;min-height:0;max-width:100%;object-fit:contain;background:#fff;border-radius:8px;-webkit-touch-callout:default;-webkit-user-select:auto;user-select:auto}
+.ivbar{display:flex;align-items:center;gap:16px;color:#fff;font-size:15px}
+#selbar{position:fixed;z-index:15;display:flex;gap:4px;background:var(--dock);border-radius:12px;padding:4px;box-shadow:0 6px 20px rgba(0,0,0,.25)}
+#selbar[hidden]{display:none}
+#selbar button{border:0;background:none;color:#fff;padding:8px 12px;border-radius:8px;font-size:14px;min-height:38px}
+#selbar button:hover{background:var(--dock2)}
+#toast{position:fixed;z-index:50;left:50%;top:calc(16px + env(safe-area-inset-top));transform:translate(-50%,-140%);opacity:0;visibility:hidden;background:#14171c;color:#fff;padding:10px 16px;border-radius:12px;font-size:14px;max-width:min(520px,calc(100vw - 32px));text-align:center;transition:transform .25s;pointer-events:none}
+#toast.show{transform:translate(-50%,0);opacity:1;visibility:visible}
+@media (prefers-reduced-motion:reduce){#toast,#dock{transition:none}}
+</style>
+</head>
+<body>
+<div id="stage"><canvas id="base"></canvas><canvas id="live"></canvas></div>
+
+<div id="dock" data-edge="bottom" role="toolbar" aria-label="Whiteboard tools">
+  <button class="b grip" id="grip" aria-label="Move toolbar (drag), or tap to choose an edge" title="Drag to move, tap to pin"><svg viewBox="0 0 24 24" style="fill:currentColor;stroke:none"><circle cx="9" cy="6" r="1.6"/><circle cx="15" cy="6" r="1.6"/><circle cx="9" cy="12" r="1.6"/><circle cx="15" cy="12" r="1.6"/><circle cx="9" cy="18" r="1.6"/><circle cx="15" cy="18" r="1.6"/></svg></button>
+  <button class="b" data-tool="move" aria-label="Select and move (V)" title="Select and move (V)"><svg viewBox="0 0 24 24"><path d="M6 3.5l12 7.2-5.3 1.4L10.4 18z"/></svg></button>
+  <button class="b" data-tool="pen" aria-label="Pencil (P)" title="Pencil (P)"><svg viewBox="0 0 24 24"><path d="M4 20l4.2-1L19 8.2a2.1 2.1 0 0 0-3-3L5.2 16z"/><path d="M14.5 6.8l2.8 2.8"/></svg></button>
+  <button class="b" data-tool="eraser" aria-label="Eraser (E)" title="Eraser (E)"><svg viewBox="0 0 24 24"><path d="M15.5 4.5l4 4L10 18H6.5l-2.4-2.4a1.4 1.4 0 0 1 0-2z"/><path d="M9.5 10.5l4 4"/><path d="M13 20h7"/></svg></button>
+  <button class="b" data-tool="rect" aria-label="Square (R)" title="Square (R)"><svg viewBox="0 0 24 24"><rect x="4.5" y="4.5" width="15" height="15" rx="2"/></svg></button>
+  <button class="b" data-tool="ellipse" aria-label="Circle (O)" title="Circle (O)"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/></svg></button>
+  <button class="b" data-tool="line" aria-label="Line (L)" title="Line (L)"><svg viewBox="0 0 24 24"><path d="M5 19L19 5"/></svg></button>
+  <button class="b" data-tool="text" aria-label="Text (T)" title="Text (T)"><svg viewBox="0 0 24 24"><path d="M5 7V4.5h14V7M12 4.5v15M9 19.5h6"/></svg></button>
+  <button class="b" data-tool="stamp" id="stampBtn" aria-label="Custom shapes" title="Custom shapes"><svg viewBox="0 0 24 24"><path d="M7 3.5l4 7H3z"/><circle cx="17" cy="7" r="3.5"/><rect x="3.5" y="13.5" width="7" height="7" rx="1"/><path d="M17 14v6M14 17h6"/></svg></button>
+  <div class="sep"></div>
+  <button class="b" id="colorBtn" aria-label="Color" title="Color"><span class="sw" id="sw"></span></button>
+  <button class="b" id="sizeBtn" aria-label="Thickness" title="Thickness"><span class="dot" id="sizeDot"></span></button>
+  <div class="sep"></div>
+  <button class="b" id="undo" aria-label="Undo" title="Undo"><svg viewBox="0 0 24 24"><path d="M9 14L4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg></button>
+  <button class="b" id="redo" aria-label="Redo" title="Redo"><svg viewBox="0 0 24 24"><path d="M15 14l5-5-5-5"/><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13"/></svg></button>
+  <div class="sep"></div>
+  <button class="b" id="boardsBtn" aria-label="Boards" title="Boards"><svg viewBox="0 0 24 24"><rect x="3.5" y="7.5" width="13" height="13" rx="2"/><path d="M7.5 3.5h11a2 2 0 0 1 2 2v11"/></svg></button>
+  <button class="b" id="fsBtn" aria-label="Full screen" title="Full screen"><svg viewBox="0 0 24 24" id="fsIc"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
+  <button class="b" id="moreBtn" aria-label="More" title="More"><svg viewBox="0 0 24 24" style="fill:currentColor;stroke:none"><circle cx="5.5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="18.5" cy="12" r="1.8"/></svg></button>
+</div>
+
+<div id="hint"></div>
+<button id="peek" hidden aria-label="Show toolbar" title="Show toolbar"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+<div id="pop" class="pop" hidden></div>
+<textarea id="ta" hidden spellcheck="false" autocapitalize="sentences" aria-label="Text"></textarea>
+<div id="selbar" hidden><button id="selLabel">Label</button><button id="selDup">Duplicate</button><button id="selFront">Bring to front</button><button id="selDel">Delete</button></div>
+<div id="shade" hidden><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="bt">
+  <header><h2 id="bt">Boards</h2><button class="btn" id="newBoard">New board</button><button class="btn ghost" id="closeBoards">Done</button></header>
+  <div class="sync" id="sync">Saved on this device</div>
+  <div class="cards" id="cards"></div>
+</div></div>
+<input type="file" id="file" accept="image/png" multiple hidden>
+<input type="file" id="restoreFile" accept=".json,application/json" hidden>
+<div id="toast" role="status"></div>
+
+<script>
+{
+const $ = s => document.querySelector(s);
+const stage = $('#stage'), base = $('#base'), live = $('#live'), dock = $('#dock'), pop = $('#pop');
+const bctx = base.getContext('2d'), lctx = live.getContext('2d');
+const COLORS = ['#1d1d1f','#e5383b','#f77f00','#f4c430','#2a9d8f','#2563eb','#7c3aed','#db2777','#8d99ae','#ffffff'];
+const SIZES = [2,4,8,14,24];
+const FONT = '-apple-system,BlinkMacSystemFont,"SF Pro Text","Inter",system-ui,sans-serif';
+const fsFor = s => Math.round(12 + s * 2);
+const mctx = document.createElement('canvas').getContext('2d');
+function measure(text, fs){mctx.font = fs + 'px ' + FONT; const ls = text.split('\n'); return {w: Math.max(4, ...ls.map(l => mctx.measureText(l).width)), h: ls.length * fs * 1.25}}
+const rid = () => Math.random().toString(36).slice(2, 10);
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const LS = {get(k, d){try{const v = localStorage.getItem('wb.' + k); return v == null ? d : JSON.parse(v)}catch{return d}}, set(k, v){try{localStorage.setItem('wb.' + k, JSON.stringify(v))}catch{}}};
+
+let W = 0, H = 0, dpr = 1;
+const view = {x: 0, y: 0, z: 1};
+let board = null, items = [];
+const st = Object.assign({tool: 'pen', color: '#1d1d1f', size: 4, stamp: null}, LS.get('tool', {}));
+let undoS = [], redoS = [];
+let hidden = new Set(), sel = null, action = null, gest = null, penSeen = false;
+const ptrs = new Map();
+let shapes = [];
+const imgs = new Map();
+let needBase = false, needLive = false;
+
+/* ---------- toast ---------- */
+let toastT;
+function toast(msg, ms = 3200){const t = $('#toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('show'), ms)}
+
+/* ---------- geometry ---------- */
+const toW = (sx, sy) => ({x: (sx - view.x) / view.z, y: (sy - view.y) / view.z});
+const r1 = v => Math.round(v * 10) / 10;
+function norm(it){if(it.w < 0){it.x += it.w; it.w = -it.w} if(it.h < 0){it.y += it.h; it.h = -it.h} return it}
+const lfsOf = it => clamp(Math.min(it.w, it.h) * .16, 12, 64);
+function labelBox(it){if(!it.label) return null; const fs = lfsOf(it), m = measure(it.label, fs); return {fs, w: m.w, h: m.h + fs * .3}}
+function bbox(it){
+  if(it.t === 'i'){const L = labelBox(it); if(!L) return {x: it.x, y: it.y, w: it.w, h: it.h};
+    const w = Math.max(it.w, L.w); return {x: it.x + it.w / 2 - w / 2, y: it.y, w, h: it.h + L.h}}
+  if(it.t === 'p'){let a = Infinity, b = Infinity, c = -Infinity, d = -Infinity; const p = it.pts;
+    for(let i = 0; i < p.length; i += 2){if(p[i] < a) a = p[i]; if(p[i] > c) c = p[i]; if(p[i+1] < b) b = p[i+1]; if(p[i+1] > d) d = p[i+1]}
+    const h = it.w / 2; return {x: a - h, y: b - h, w: c - a + it.w, h: d - b + it.w}}
+  if(it.t === 'l'){const h = it.w / 2; return {x: Math.min(it.x1, it.x2) - h, y: Math.min(it.y1, it.y2) - h, w: Math.abs(it.x2 - it.x1) + it.w, h: Math.abs(it.y2 - it.y1) + it.w}}
+  const h = (it.t === 'i' || it.t === 't') ? 0 : it.sw / 2; return {x: it.x - h, y: it.y - h, w: it.w + 2 * h, h: it.h + 2 * h};
+}
+function segD(px, py, ax, ay, bx, by){const dx = bx - ax, dy = by - ay, l = dx * dx + dy * dy; let t = l ? ((px - ax) * dx + (py - ay) * dy) / l : 0; t = clamp(t, 0, 1); return Math.hypot(px - ax - t * dx, py - ay - t * dy)}
+function inB(b, x, y, pad){return x >= b.x - pad && x <= b.x + b.w + pad && y >= b.y - pad && y <= b.y + b.h + pad}
+function hit(it, x, y, tol, solid){
+  const b = bbox(it); if(!inB(b, x, y, tol)) return false;
+  if(it.t === 'i' || it.t === 't') return true;
+  if(it.t === 'p'){const p = it.pts, r = it.w / 2 + tol; if(p.length === 2) return Math.hypot(x - p[0], y - p[1]) <= r;
+    for(let i = 2; i < p.length; i += 2) if(segD(x, y, p[i-2], p[i-1], p[i], p[i+1]) <= r) return true; return false}
+  if(it.t === 'l') return segD(x, y, it.x1, it.y1, it.x2, it.y2) <= it.w / 2 + tol;
+  if(solid) return true;
+  const r = it.sw / 2 + tol;
+  if(it.t === 'r'){const {x: a, y: b2, w, h} = it; return segD(x,y,a,b2,a+w,b2) <= r || segD(x,y,a+w,b2,a+w,b2+h) <= r || segD(x,y,a+w,b2+h,a,b2+h) <= r || segD(x,y,a,b2+h,a,b2) <= r}
+  if(it.t === 'e'){const rx = it.w / 2, ry = it.h / 2, cx = it.x + rx, cy = it.y + ry; if(rx < 1 || ry < 1) return true;
+    const d = Math.hypot((x - cx) / rx, (y - cy) / ry); return Math.abs(d - 1) * Math.min(rx, ry) <= r}
+  return false;
+}
+function moved(it, dx, dy){
+  const n = {...it};
+  if(it.t === 'p') n.pts = it.pts.map((v, i) => r1(v + (i % 2 ? dy : dx)));
+  else if(it.t === 'l'){n.x1 += dx; n.x2 += dx; n.y1 += dy; n.y2 += dy}
+  else {n.x += dx; n.y += dy}
+  return n;
+}
+function scaled(it, ob, nb){
+  const sx = nb.w / (ob.w || 1), sy = nb.h / (ob.h || 1), fx = v => nb.x + (v - ob.x) * sx, fy = v => nb.y + (v - ob.y) * sy;
+  const n = {...it};
+  if(it.t === 'p') n.pts = it.pts.map((v, i) => r1(i % 2 ? fy(v) : fx(v)));
+  else if(it.t === 'l'){n.x1 = fx(it.x1); n.y1 = fy(it.y1); n.x2 = fx(it.x2); n.y2 = fy(it.y2)}
+  else {n.x = fx(it.x); n.y = fy(it.y); n.w = it.w * sx; n.h = it.h * sy; if(it.t === 't') n.fs = it.fs * sx}
+  return n;
+}
+
+/* ---------- drawing ---------- */
+function strokePath(c, p){
+  c.beginPath(); c.moveTo(p[0], p[1]);
+  if(p.length === 4){c.lineTo(p[2], p[3]); return}
+  for(let i = 2; i < p.length - 2; i += 2){const mx = (p[i] + p[i+2]) / 2, my = (p[i+1] + p[i+3]) / 2; c.quadraticCurveTo(p[i], p[i+1], mx, my)}
+  c.lineTo(p[p.length-2], p[p.length-1]);
+}
+function getImg(id){
+  let im = imgs.get(id); if(im) return im;
+  const s = shapes.find(s => s.id === id); if(!s) return null;
+  im = new Image(); im.onload = () => {needBase = true; needLive = true; tick(); renderStampBtn()}; im.src = s.src; imgs.set(id, im); return im;
+}
+function drawItem(c, it){
+  c.strokeStyle = c.fillStyle = it.c || '#000'; c.lineCap = 'round'; c.lineJoin = 'round';
+  {const lw = it.t === 'r' || it.t === 'e' ? it.sw : it.w; c.setLineDash(it.d ? [lw * 2 + 6, lw * 1.5 + 6] : [])}
+  if(it.t === 'p'){c.lineWidth = it.w; const p = it.pts;
+    if(p.length === 2){c.beginPath(); c.arc(p[0], p[1], it.w / 2, 0, 7); c.fill(); return}
+    strokePath(c, p); c.stroke(); return}
+  if(it.t === 'l'){c.lineWidth = it.w; c.beginPath(); c.moveTo(it.x1, it.y1); c.lineTo(it.x2, it.y2); c.stroke(); return}
+  if(it.t === 'r'){c.lineWidth = it.sw; c.beginPath(); c.roundRect ? c.roundRect(it.x, it.y, it.w, it.h, Math.min(4, it.w / 4, it.h / 4)) : c.rect(it.x, it.y, it.w, it.h); c.stroke(); return}
+  if(it.t === 'e'){c.lineWidth = it.sw; c.beginPath(); c.ellipse(it.x + it.w / 2, it.y + it.h / 2, Math.max(.5, it.w / 2), Math.max(.5, it.h / 2), 0, 0, 7); c.stroke(); return}
+  if(it.t === 't'){c.font = it.fs + 'px ' + FONT; c.textBaseline = 'top'; it.text.split('\n').forEach((l, i) => c.fillText(l, it.x, it.y + i * it.fs * 1.25 + it.fs * .125)); return}
+  if(it.t === 'i'){const im = getImg(it.s);
+    if(im && im.complete && im.naturalWidth) c.drawImage(im, it.x, it.y, it.w, it.h);
+    else {c.save(); c.strokeStyle = '#c3c8d0'; c.setLineDash([6, 6]); c.lineWidth = 1.5; c.strokeRect(it.x, it.y, it.w, it.h); c.restore()}
+    if(it.label && !(editing && editing.label && editing.it.id === it.id)){const fs = lfsOf(it); c.save(); c.font = fs + 'px ' + FONT; c.textBaseline = 'top'; c.textAlign = 'center'; c.fillStyle = it.lc || '#1d1d1f';
+      it.label.split('\n').forEach((l, i) => c.fillText(l, it.x + it.w / 2, it.y + it.h + fs * .3 + i * fs * 1.25 + fs * .125)); c.restore()}}
+}
+function drawBg(c, bg){
+  if(!bg || bg === 'plain') return;
+  let step = (bg === 'grid' ? 40 : 28) * view.z; while(step < 14) step *= 2;
+  const ox = ((view.x % step) + step) % step, oy = ((view.y % step) + step) % step;
+  c.beginPath();
+  if(bg === 'dots'){c.fillStyle = '#c4c9d1'; const r = clamp(1.3 * Math.sqrt(view.z), .9, 2);
+    for(let x = ox; x < W; x += step) for(let y = oy; y < H; y += step) c.rect(x - r / 2, y - r / 2, r, r); c.fill()}
+  else {c.strokeStyle = '#e4e7ec'; c.lineWidth = 1;
+    for(let x = ox; x < W; x += step){c.moveTo(Math.round(x) + .5, 0); c.lineTo(Math.round(x) + .5, H)}
+    for(let y = oy; y < H; y += step){c.moveTo(0, Math.round(y) + .5); c.lineTo(W, Math.round(y) + .5)} c.stroke()}
+}
+function renderBase(){
+  const c = bctx; c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, W, H); c.setLineDash([]);
+  drawBg(c, board && board.bg);
+  c.setTransform(dpr * view.z, 0, 0, dpr * view.z, dpr * view.x, dpr * view.y);
+  const vw = {x: -view.x / view.z, y: -view.y / view.z, w: W / view.z, h: H / view.z};
+  for(const it of items){if(hidden.has(it.id)) continue; const b = bbox(it);
+    if(b.x > vw.x + vw.w || b.y > vw.y + vw.h || b.x + b.w < vw.x || b.y + b.h < vw.y) continue; drawItem(c, it)}
+}
+function renderLive(){
+  const c = lctx; c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, W, H); c.setLineDash([]);
+  c.setTransform(dpr * view.z, 0, 0, dpr * view.z, dpr * view.x, dpr * view.y);
+  if(action && action.preview) drawItem(c, action.preview);
+  c.setLineDash([]);
+  if(action && action.type === 'eraser' && action.cur){c.setTransform(dpr, 0, 0, dpr, 0, 0); c.beginPath(); c.arc(action.cur.sx, action.cur.sy, eraseR(), 0, 7); c.strokeStyle = 'rgba(0,0,0,.35)'; c.lineWidth = 1.5; c.stroke(); c.fillStyle = 'rgba(0,0,0,.04)'; c.fill()}
+  const s = selItem();
+  if(s){const b = bbox(s); c.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const x = b.x * view.z + view.x, y = b.y * view.z + view.y, w = b.w * view.z, h = b.h * view.z;
+    c.strokeStyle = '#2f6bff'; c.lineWidth = 1.5; c.setLineDash([5, 4]); c.strokeRect(x - 4, y - 4, w + 8, h + 8); c.setLineDash([]);
+    c.fillStyle = '#fff'; c.beginPath(); c.arc(x + w + 4, y + h + 4, 9, 0, 7); c.fill(); c.stroke();
+    placeSelbar(x - 4, y - 4, w + 8);
+  } else $('#selbar').hidden = true;
+}
+let raf = 0;
+function tick(){if(raf) return; raf = requestAnimationFrame(() => {raf = 0; if(needBase){needBase = false; renderBase(); posTa()} if(needLive){needLive = false; renderLive()} if(lv.conns.size) liveKick()})}
+function redraw(){needBase = needLive = true; tick()}
+function resize(){
+  dpr = Math.min(window.devicePixelRatio || 1, 3); W = innerWidth; H = innerHeight;
+  for(const cv of [base, live]){cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr)}
+  redraw(); keepDockInView();
+}
+addEventListener('resize', resize);
+
+/* ---------- history ---------- */
+function commit(next){undoS.push(items); if(undoS.length > 150) undoS.shift(); redoS = []; items = next; board.items = items; changed(); redraw(); updUndo()}
+function undo(){if(!undoS.length) return; redoS.push(items); items = undoS.pop(); board.items = items; sel = null; changed(); redraw(); updUndo()}
+function redo(){if(!redoS.length) return; undoS.push(items); items = redoS.pop(); board.items = items; sel = null; changed(); redraw(); updUndo()}
+function updUndo(){$('#undo').disabled = !undoS.length; $('#redo').disabled = !redoS.length}
+
+/* ---------- pointer input ---------- */
+const eraseR = () => Math.max(10, st.size * 1.5);
+const selItem = () => sel && items.find(i => i.id === sel);
+const touches = () => [...ptrs.values()].filter(p => p.type === 'touch');
+function startGesture(){const t = touches(); if(!t.length){gest = null; return}
+  const c = cen(t); gest = {c, d: t.length > 1 ? Math.hypot(t[0].x - t[1].x, t[0].y - t[1].y) : 0, v: {...view}}}
+const cen = t => ({x: t.reduce((a, p) => a + p.x, 0) / t.length, y: t.reduce((a, p) => a + p.y, 0) / t.length});
+function cancelAction(){if(!action) return; action = null; hidden = new Set(); redraw()}
+
+stage.addEventListener('pointerdown', e => {
+  closePop();
+  if(editing && e.pointerType !== 'touch' || editing && !penSeen){endText(true); return}
+  try{stage.setPointerCapture(e.pointerId)}catch{}
+  if(e.pointerType === 'pen' && !penSeen){penSeen = true; toast('Apple Pencil detected: your fingers now pan and zoom, the pencil draws.')}
+  ptrs.set(e.pointerId, {x: e.clientX, y: e.clientY, type: e.pointerType});
+  if(e.pointerType === 'touch'){
+    if(penSeen){if(!action) startGesture(); return}          // palm or finger while using the Pencil: never draws
+    if(touches().length >= 2){cancelAction(); startGesture(); return}
+  }
+  if(e.pointerType === 'pen'){gest = null; if(action) cancelAction()}  // the Pencil always wins
+  if(gest || action) return;
+  if(e.pointerType === 'mouse' && e.button === 1){action = {type: 'pan', id: e.pointerId, sx: e.clientX, sy: e.clientY, v: {...view}}; return}
+  if(e.pointerType === 'mouse' && e.button !== 0) return;
+  startAction(e);
+});
+stage.addEventListener('pointermove', e => {
+  const p = ptrs.get(e.pointerId); if(!p) return; p.x = e.clientX; p.y = e.clientY;
+  if(gest && !action){const t = touches(); if(!t.length) return; const c = cen(t);
+    let z = gest.v.z; if(t.length > 1 && gest.d > 0) z = clamp(gest.v.z * Math.hypot(t[0].x - t[1].x, t[0].y - t[1].y) / gest.d, .1, 8);
+    const wx = (gest.c.x - gest.v.x) / gest.v.z, wy = (gest.c.y - gest.v.y) / gest.v.z;
+    view.z = z; view.x = c.x - wx * z; view.y = c.y - wy * z; redraw(); return}
+  if(action && action.id === e.pointerId){
+    const evs = e.getCoalescedEvents ? e.getCoalescedEvents() : null;
+    if(evs && evs.length && action.type === 'pen') for(const ce of evs) moveAction(ce); else moveAction(e);
+  }
+});
+function up(e){
+  const p = ptrs.get(e.pointerId); if(!p) return; ptrs.delete(e.pointerId);
+  if(p.type === 'touch' && (gest || penSeen)){if(!action){const had = !!gest; startGesture(); if(had && !gest) viewChanged()} return}
+  if(action && action.id === e.pointerId){if(e.type === 'pointercancel') cancelAction(); else endAction(e)}
+}
+stage.addEventListener('pointerup', up);
+stage.addEventListener('pointercancel', up);
+stage.addEventListener('wheel', e => {
+  e.preventDefault();
+  if(e.ctrlKey || e.metaKey){const z = clamp(view.z * Math.exp(-e.deltaY * .01), .1, 8), wx = (e.clientX - view.x) / view.z, wy = (e.clientY - view.y) / view.z; view.z = z; view.x = e.clientX - wx * z; view.y = e.clientY - wy * z}
+  else {view.x -= e.deltaX; view.y -= e.deltaY}
+  redraw(); viewChanged();
+}, {passive: false});
+for(const ev of ['gesturestart', 'gesturechange']) document.addEventListener(ev, e => e.preventDefault());
+
+function startAction(e){
+  const w = toW(e.clientX, e.clientY), tool = st.tool, tol = 8 / view.z;
+  const a = {type: tool, id: e.pointerId, sx: e.clientX, sy: e.clientY, w0: w};
+  if(tool === 'pen'){a.preview = {t: 'p', c: st.color, w: st.size, ...(st.dash ? {d: 1} : {}), pts: [r1(w.x), r1(w.y)]}; a.last = {x: e.clientX, y: e.clientY}}
+  else if(tool === 'eraser'){a.gone = new Set(); a.cur = {sx: e.clientX, sy: e.clientY}; eraseAt(a, w)}
+  else if(tool === 'rect' || tool === 'ellipse'){a.preview = {t: tool[0], c: st.color, sw: st.size, ...(st.dash ? {d: 1} : {}), x: w.x, y: w.y, w: 0, h: 0}}
+  else if(tool === 'text'){}
+  else if(tool === 'line'){a.preview = {t: 'l', c: st.color, w: st.size, ...(st.dash ? {d: 1} : {}), x1: w.x, y1: w.y, x2: w.x, y2: w.y}}
+  else if(tool === 'stamp'){if(!st.stamp || !shapes.find(s => s.id === st.stamp && !s.hidden)){openStamps(); return}
+    const s = shapes.find(s => s.id === st.stamp); a.ratio = s.h / s.w; a.preview = {t: 'i', s: s.id, x: w.x, y: w.y, w: 0, h: 0}}
+  else if(tool === 'move'){
+    const s = selItem();
+    if(s){const b = bbox(s), hx = (b.x + b.w) * view.z + view.x + 4, hy = (b.y + b.h) * view.z + view.y + 4;
+      if(Math.hypot(e.clientX - hx, e.clientY - hy) < 22){a.mode = 'resize'; a.orig = s; a.ob = b; hidden = new Set([s.id]); a.preview = s; action = a; redraw(); return}}
+    let found = null; for(let i = items.length - 1; i >= 0; i--) if(hit(items[i], w.x, w.y, tol, true)){found = items[i]; break}
+    if(found){a.wasSel = sel === found.id; sel = found.id; a.mode = 'drag'; a.orig = found; a.preview = found; hidden = new Set([found.id])}
+    else {sel = null; a.mode = 'pan'; a.v = {...view}}
+  }
+  action = a; redraw();
+}
+function moveAction(e){
+  const a = action, w = toW(e.clientX, e.clientY);
+  if(a.type === 'pan' || a.mode === 'pan'){view.x = a.v.x + e.clientX - a.sx; view.y = a.v.y + e.clientY - a.sy; redraw(); return}
+  if(a.type === 'pen'){if(Math.hypot(e.clientX - a.last.x, e.clientY - a.last.y) < 1.5) return; a.last = {x: e.clientX, y: e.clientY}; a.preview.pts.push(r1(w.x), r1(w.y))}
+  else if(a.type === 'eraser'){a.cur = {sx: e.clientX, sy: e.clientY}; eraseAt(a, w)}
+  else if(a.type === 'rect' || a.type === 'ellipse'){const p = a.preview; let dx = w.x - a.w0.x, dy = w.y - a.w0.y;
+    if(e.shiftKey){const m = Math.max(Math.abs(dx), Math.abs(dy)); dx = Math.sign(dx || 1) * m; dy = Math.sign(dy || 1) * m}
+    p.w = dx; p.h = dy}
+  else if(a.type === 'line'){a.preview.x2 = w.x; a.preview.y2 = w.y}
+  else if(a.type === 'stamp'){const dx = w.x - a.w0.x; const ww = Math.abs(dx), hh = ww * a.ratio; a.preview.w = ww; a.preview.h = hh; a.preview.x = dx < 0 ? a.w0.x - ww : a.w0.x; a.preview.y = (w.y < a.w0.y) ? a.w0.y - hh : a.w0.y}
+  else if(a.mode === 'drag'){a.preview = moved(a.orig, w.x - a.w0.x, w.y - a.w0.y)}
+  else if(a.mode === 'resize'){const ob = a.ob; let nw = Math.max(8 / view.z, w.x - ob.x), nh = Math.max(8 / view.z, w.y - ob.y);
+    if(a.orig.t === 'i' || a.orig.t === 't' || e.shiftKey){const k = Math.max(nw / ob.w, nh / ob.h); nw = ob.w * k; nh = ob.h * k}
+    a.preview = scaled(a.orig, ob, {x: ob.x, y: ob.y, w: nw, h: nh})}
+  needLive = true; tick();
+}
+function eraseAt(a, w){const r = eraseR() / view.z; let any = false;
+  for(const it of items) if(!a.gone.has(it.id) && hit(it, w.x, w.y, r, false)){a.gone.add(it.id); any = true}
+  if(any){hidden = new Set(a.gone); needBase = true} needLive = true; tick()}
+function endAction(e){
+  const a = action; action = null; const tap = Math.hypot(e.clientX - a.sx, e.clientY - a.sy) < 6;
+  if(a.type === 'pan' || a.mode === 'pan'){redraw(); viewChanged(); return}
+  if(tap && ['pen', 'rect', 'ellipse', 'line', 'text', 'stamp'].includes(a.type)){   // tapping an object selects it
+    const w = toW(e.clientX, e.clientY); let f = null;
+    for(let i = items.length - 1; i >= 0; i--) if(hit(items[i], w.x, w.y, 10 / view.z, false)){f = items[i]; break}
+    if(f){setTool('move'); sel = f.id; redraw(); return}
+  }
+  if(a.type === 'pen') commit([...items, {id: rid(), ...a.preview}]);
+  else if(a.type === 'eraser'){hidden = new Set(); if(a.gone.size) commit(items.filter(i => !a.gone.has(i.id))); else redraw()}
+  else if(a.type === 'rect' || a.type === 'ellipse'){const p = norm({...a.preview});
+    if(tap){const s = 80 / view.z; p.x = a.w0.x - s / 2; p.y = a.w0.y - s / 2; p.w = p.h = s}
+    p.x = r1(p.x); p.y = r1(p.y); p.w = r1(p.w); p.h = r1(p.h); commit([...items, {id: rid(), ...p}])}
+  else if(a.type === 'text'){if(!tap) return redraw(); const w = toW(e.clientX, e.clientY); let f = null;
+    for(let i = items.length - 1; i >= 0; i--) if(items[i].t === 't' && hit(items[i], w.x, w.y, 6 / view.z, true)){f = items[i]; break}
+    startText(w, f)}
+  else if(a.type === 'line'){if(tap){redraw(); return} const p = a.preview; commit([...items, {id: rid(), ...p, x1: r1(p.x1), y1: r1(p.y1), x2: r1(p.x2), y2: r1(p.y2)}])}
+  else if(a.type === 'stamp'){const p = {...a.preview};
+    if(tap || p.w * view.z < 12){const s = shapes.find(s => s.id === p.s), k = 200 / view.z / Math.max(s.w, s.h); p.w = s.w * k; p.h = s.h * k; p.x = a.w0.x - p.w / 2; p.y = a.w0.y - p.h / 2}
+    p.x = r1(p.x); p.y = r1(p.y); p.w = r1(p.w); p.h = r1(p.h); commit([...items, {id: rid(), ...p}])}
+  else if(a.mode === 'drag' || a.mode === 'resize'){hidden = new Set();
+    if(tap && a.mode === 'drag'){redraw(); if(a.wasSel && a.orig.t === 't') startText(null, a.orig); else if(a.wasSel && a.orig.t === 'i') startLabel(a.orig); return}
+    const n = a.preview; commit(items.map(i => i.id === n.id ? n : i))}
+  else redraw();
+}
+
+/* ---------- text editing ---------- */
+const ta = $('#ta'); let editing = null;
+function startText(w, existing){
+  if(editing) endText(true);
+  const fs = fsFor(st.size);
+  const it = existing ? {...existing} : {id: rid(), t: 't', x: w.x, y: w.y - fs * .65, text: '', c: st.color, fs};
+  editing = {it, isNew: !existing}; sel = null;
+  if(existing){hidden = new Set([existing.id]); needBase = true}
+  ta.value = it.text; ta.style.color = it.c; ta.hidden = false; posTa(); ta.focus(); redraw();
+}
+function startLabel(item){
+  if(editing) endText(true);
+  editing = {it: {...item}, label: true}; sel = null;
+  ta.value = item.label || ''; ta.style.color = item.lc || '#1d1d1f'; ta.style.textAlign = 'center'; ta.hidden = false; posTa(); ta.focus(); redraw();
+}
+function posTa(){if(!editing) return; const it = editing.it, z = view.z;
+  if(editing.label){const fs = lfsOf(it); ta.style.fontSize = (fs * z) + 'px'; sizeTa();
+    ta.style.left = ((it.x + it.w / 2) * z + view.x - ta.offsetWidth / 2) + 'px'; ta.style.top = ((it.y + it.h + fs * .3) * z + view.y) + 'px'; return}
+  ta.style.textAlign = 'left';
+  ta.style.left = (it.x * z + view.x) + 'px'; ta.style.top = (it.y * z + view.y) + 'px'; ta.style.fontSize = (it.fs * z) + 'px'; sizeTa()}
+function sizeTa(){ta.style.width = '8px'; ta.style.height = '8px'; ta.style.width = (ta.scrollWidth + 4) + 'px'; ta.style.height = ta.scrollHeight + 'px'}
+ta.addEventListener('input', () => {posTa(); if(lv.conns.size) liveKick()});
+ta.addEventListener('keydown', e => {if(e.key === 'Escape' || (e.key === 'Enter' && (e.metaKey || e.ctrlKey))){e.preventDefault(); endText(true)}});
+function endText(save){
+  if(!editing) return; const {it, isNew, label} = editing; editing = null; ta.hidden = true; ta.blur(); hidden = new Set();
+  const text = ta.value.replace(/\s+$/, '');
+  if(!save){redraw(); return}
+  if(label){const cur = items.find(i => i.id === it.id); if(!cur) return redraw(); const n = {...cur}; if(text) n.label = text; else delete n.label;
+    if((cur.label || '') !== text || (text && n.lc !== it.lc)){n.lc = it.lc; commit(items.map(i => i.id === n.id ? n : i))} else redraw(); return}
+  if(!text){if(!isNew) commit(items.filter(i => i.id !== it.id)); else redraw(); return}
+  const m = measure(text, it.fs), n = {...it, text, x: r1(it.x), y: r1(it.y), w: r1(m.w), h: r1(m.h)};
+  if(isNew) commit([...items, n]); else if(text !== it.text || n.c !== it.c) commit(items.map(i => i.id === n.id ? n : i)); else redraw();
+}
+
+/* ---------- selection bar ---------- */
+function placeSelbar(x, y, w){const b = $('#selbar'); b.hidden = false; const s = selItem(); $('#selLabel').hidden = !(s && s.t === 'i'); $('#selLabel').textContent = s && s.label ? 'Edit label' : 'Label'; const bw = b.offsetWidth, bh = b.offsetHeight;
+  let top = y - bh - 10; if(top < 8) top = y + 10; b.style.left = clamp(x + w / 2 - bw / 2, 8, W - bw - 8) + 'px'; b.style.top = clamp(top, 8, H - bh - 8) + 'px'}
+$('#selLabel').onclick = () => {const s = selItem(); if(s && s.t === 'i') startLabel(s)};
+$('#selDel').onclick = () => {const s = selItem(); if(!s) return; sel = null; commit(items.filter(i => i !== s))};
+$('#selDup').onclick = () => {const s = selItem(); if(!s) return; const n = {...moved(s, 24 / view.z, 24 / view.z), id: rid()}; sel = n.id; commit([...items, n])};
+$('#selFront').onclick = () => {const s = selItem(); if(!s) return; commit([...items.filter(i => i !== s), s])};
+
+/* ---------- tools & dock UI ---------- */
+function setTool(t){if(editing && t !== 'text') endText(true); st.tool = t; if(t !== 'move'){sel = null; needLive = true; tick()} LS.set('tool', st); updUI()}
+function updUI(){
+  for(const b of dock.querySelectorAll('[data-tool]')) b.classList.toggle('on', b.dataset.tool === st.tool);
+  $('#sw').style.background = st.color;
+  const d = clamp(st.size, 3, 22); const sd = $('#sizeDot'); sd.style.width = sd.style.height = d + 'px';
+  renderStampBtn();
+}
+function renderStampBtn(){return; const b = $('#stampBtn'), s = shapes.find(s => s.id === st.stamp && !s.hidden);
+  const cur = b.querySelector('img');
+  if(s){if(!cur || cur.dataset.id !== s.id){b.innerHTML = ''; const im = document.createElement('img'); im.className = 'stampic'; im.dataset.id = s.id; im.alt = ''; im.src = s.src; b.append(im)}}
+  else if(cur) b.innerHTML = STAMP_IC;
+}
+const STAMP_IC = $('#stampBtn').innerHTML;
+dock.addEventListener('click', e => {
+  const b = e.target.closest('[data-tool]'); if(!b) return;
+  if(b.dataset.tool === 'stamp'){openStamps(); return}
+  if(st.tool === b.dataset.tool && (b.dataset.tool === 'pen' || b.dataset.tool === 'rect' || b.dataset.tool === 'ellipse' || b.dataset.tool === 'line')){openStyle(b, 'style', {color: 1, size: 1, dash: 1}); return}
+  setTool(b.dataset.tool);
+});
+$('#undo').onclick = undo; $('#redo').onclick = redo;
+
+/* ---------- popovers ---------- */
+let popFor = null;
+function openPop(anchor, html, key){
+  if(popFor === key && !pop.hidden){closePop(); return}
+  pop.innerHTML = html; pop.hidden = false; popFor = key; placePop(anchor);
+}
+function placePop(anchor){
+  const r = anchor.getBoundingClientRect(), e = dock.dataset.edge, pw = pop.offsetWidth, ph = pop.offsetHeight, g = 12; let x, y;
+  if(e === 'top'){x = r.left + r.width / 2 - pw / 2; y = r.bottom + g}
+  else if(e === 'bottom'){x = r.left + r.width / 2 - pw / 2; y = r.top - g - ph}
+  else if(e === 'left'){x = r.right + g; y = r.top + r.height / 2 - ph / 2}
+  else {x = r.left - g - pw; y = r.top + r.height / 2 - ph / 2}
+  pop.style.left = clamp(x, 8, innerWidth - pw - 8) + 'px'; pop.style.top = clamp(y, 8, innerHeight - ph - 8) + 'px';
+}
+function closePop(){if(popFor === 'stamps'){saveLbl(); saveSecNames()} pop.hidden = true; popFor = null}
+document.addEventListener('pointerdown', e => {if(!pop.hidden && !pop.contains(e.target) && !dock.contains(e.target) && !stage.contains(e.target)) closePop()}, true);
+
+function openStyle(anchor, key, o){
+  const h = [];
+  if(o.color) h.push(`<h3>Color</h3><div class="pal">${COLORS.map(c => `<button data-c="${c}" style="background:${c}" class="${c === st.color ? 'on' : ''}" aria-label="Color ${c}"></button>`).join('')}</div>
+  <label class="cust">Custom <input type="color" id="cc" value="${COLORS.includes(st.color) ? '#ff6b6b' : st.color}"></label>`);
+  if(o.size) h.push(`<h3${h.length ? ' style="margin-top:14px"' : ''}>Line weight</h3><div class="sizes">${SIZES.map(s => `<button data-s="${s}" class="${s === st.size ? 'on' : ''}" aria-label="${s} pixels"><span style="width:${Math.max(3, s)}px;height:${Math.max(3, s)}px"></span></button>`).join('')}</div>
+  <input type="range" id="sr" min="1" max="40" value="${st.size}" aria-label="Line weight">`);
+  if(o.dash) h.push(`<h3 style="margin-top:10px">Line style</h3><div class="seg dashseg"><button data-dash="0" class="${st.dash ? '' : 'on'}"><svg viewBox="0 0 40 12" style="width:40px;height:12px"><path d="M3 6h34"/></svg> Solid</button><button data-dash="1" class="${st.dash ? 'on' : ''}"><svg viewBox="0 0 40 12" style="width:40px;height:12px"><path d="M3 6h34" stroke-dasharray="7 5"/></svg> Dashed</button></div>`);
+  openPop(anchor, h.join(''), key); if(pop.hidden) return;
+  const single = !o.size && !o.dash;
+  pop.querySelectorAll('[data-c]').forEach(b => b.onclick = () => {st.color = b.dataset.c; afterColor(); if(single) closePop(); else pop.querySelectorAll('[data-c]').forEach(x => x.classList.toggle('on', x === b))});
+  const cc = $('#cc'); if(cc) cc.oninput = e => {st.color = e.target.value; afterColor()};
+  const set = v => {st.size = v; LS.set('tool', st); updUI(); pop.querySelectorAll('[data-s]').forEach(b => b.classList.toggle('on', +b.dataset.s === v)); $('#sr').value = v;
+    const s = selItem(); if(s && s.t !== 'i'){const n = {...s}; if(s.t === 't'){n.fs = fsFor(v); const m = measure(s.text, n.fs); n.w = r1(m.w); n.h = r1(m.h)} else if(s.t === 'r' || s.t === 'e') n.sw = v; else n.w = v; commit(items.map(i => i === s ? n : i))}};
+  pop.querySelectorAll('[data-s]').forEach(b => b.onclick = () => set(+b.dataset.s));
+  const sr = $('#sr'); if(sr) sr.oninput = e => set(+e.target.value);
+  pop.querySelectorAll('[data-dash]').forEach(b => b.onclick = () => {st.dash = b.dataset.dash === '1'; LS.set('tool', st);
+    pop.querySelectorAll('[data-dash]').forEach(x => x.classList.toggle('on', x === b));
+    const s = selItem(); if(s && 'prel'.includes(s.t)){const n = {...s}; if(st.dash) n.d = 1; else delete n.d; commit(items.map(i => i === s ? n : i))}});
+}
+const openColor = anchor => openStyle(anchor || $('#colorBtn'), 'color', {color: 1});
+function afterColor(){if(editing){if(editing.label) editing.it.lc = st.color; else editing.it.c = st.color; $('#ta').style.color = st.color}
+  if(st.tool === 'eraser' || st.tool === 'move' || st.tool === 'stamp') setTool('pen'); else {LS.set('tool', st); updUI()}
+  const s = selItem(); if(s) commit(items.map(i => i === s ? (s.t === 'i' ? {...i, lc: st.color} : {...i, c: st.color}) : i))}
+$('#colorBtn').onclick = () => openColor();
+$('#sizeBtn').onclick = () => openStyle($('#sizeBtn'), 'size', {size: 1, dash: 1});
+
+/* ---------- custom shapes (stamps) ---------- */
+let stampEdit = false, editId = null, importSec = 0;
+const SECS = 3;
+let secNames = {names: ['Section 1', 'Section 2', 'Section 3'], updated: 0};
+const secOf = x => (x.sec >= 0 && x.sec < SECS ? x.sec : 0);
+function openStamps(force){
+  const anchor = $('#stampBtn'), list = shapes.filter(s => !s.hidden);
+  if(editId && !list.some(s => s.id === editId)) editId = null;
+  const es = editId && list.find(s => s.id === editId);
+  const tile = s => `<div class="cell"><button draggable="false" class="tile ${stampEdit && s.id === editId ? 'on' : ''}" data-id="${esc(s.id)}" aria-label="${esc(s.label || s.name)}" title="${esc(s.label || s.name)}"><img alt="" draggable="false" src="${esc(s.src)}"></button><span class="cap">${esc(s.label || '')}</span></div>`;
+  const sections = [0, 1, 2].map(i => `<section class="psec" data-sec="${i}">
+    ${stampEdit ? `<input class="secname" data-sec="${i}" maxlength="40" aria-label="Name of section ${i + 1}" value="${esc(secNames.names[i])}">` : `<h4>${esc(secNames.names[i])}</h4>`}
+    <div class="grid">${list.filter(s => secOf(s) === i).map(tile).join('')}
+    <div class="cell"><button class="tile add" data-add="${i}" aria-label="Import PNG into ${esc(secNames.names[i])}" title="Import PNG"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button></div></div></section>`).join('');
+  const html = `<div class="phead"><h3>Custom shapes</h3><button class="link" id="sEdit">${stampEdit ? 'Done' : 'Edit'}</button></div>
+  ${list.length || stampEdit ? '' : '<p class="empty">Tap + in a section to import PNG files. Then tap a shape to add it to the board.</p>'}
+  ${stampEdit ? '<p class="hint2">Rename sections above each row. Tap a shape to label it, move it or remove it. You can also drag shapes between sections.</p>' : ''}
+  ${stampEdit && !window.claude && list.length ? '<button class="link" id="sLib" style="margin:0 0 10px">Save shapes as app library</button>' : ''}
+  ${sections}
+  ${stampEdit && es ? `<div class="led"><input id="sLbl" maxlength="60" placeholder="Label for this shape" aria-label="Label for this shape" value="${esc(es.label || '')}"><button class="link" id="sRm">Remove shape</button></div>
+    <div class="row" style="margin:10px 0 0"><span>Move to</span><div class="seg" id="sMove">${[0, 1, 2].map(i => `<button data-mv="${i}" class="${secOf(es) === i ? 'on' : ''}">${esc(secNames.names[i])}</button>`).join('')}</div></div>` : ''}`;
+  if(force){pop.innerHTML = html; pop.hidden = false; popFor = 'stamps'; placePop(anchor)} else openPop(anchor, html, 'stamps');
+  if(pop.hidden) return;
+  fitCaps();
+  pop.querySelectorAll('[data-add]').forEach(b => b.onclick = () => {importSec = +b.dataset.add; $('#file').click()});
+  if($('#sLib')) $('#sLib').onclick = () => {saveLbl(); saveSecNames(); saveLibrary()};
+  $('#sEdit').onclick = () => {saveLbl(); saveSecNames(); stampEdit = !stampEdit; editId = null; openStamps(true)};
+  pop.querySelectorAll('.secname').forEach(inp => {inp.onkeydown = e => {if(e.key === 'Enter'){e.preventDefault(); inp.blur()}}; inp.onchange = () => saveSecNames()});
+  const li = $('#sLbl');
+  if(li){
+    li.onkeydown = e => {if(e.key === 'Enter'){e.preventDefault(); saveLbl(); editId = null; openStamps(true)} if(e.key === 'Escape'){e.stopPropagation(); editId = null; openStamps(true)}};
+    li.oninput = () => {const c = pop.querySelector(`.tile[data-id="${CSS.escape(editId)}"]`); if(c){c.nextElementSibling.textContent = li.value.trim(); fitCap(c.nextElementSibling)}};
+    $('#sRm').onclick = () => {const id = editId; editId = null; hideShape(id)};
+    pop.querySelectorAll('[data-mv]').forEach(b => b.onclick = () => {saveLbl(); const x = shapes.find(s => s.id === editId); if(!x) return;
+      x.sec = +b.dataset.mv; x.updated = Date.now(); store.putShape(x); openStamps(true)})}
+  pop.querySelectorAll('.tile[data-id]').forEach(b => {b.addEventListener('pointerdown', e => tileDrag(e, b)); b.addEventListener('dragstart', e => e.preventDefault())});
+  pop.querySelectorAll('.tile[data-id]').forEach(b => b.onclick = () => {
+    if(dragEnded) return;
+    const id = b.dataset.id;
+    if(stampEdit){saveLbl(); saveSecNames(); editId = id; openStamps(true); return}
+    st.stamp = id; LS.set('tool', st); closePop(); placeShape(id);
+  });
+}
+// Drag a shape tile onto another section to move it there.
+let dragEnded = false;
+function tileDrag(e, t){
+  if(e.button > 0) return;
+  const id = t.dataset.id, sx = e.clientX, sy = e.clientY; let ghost = null, target = null;
+  try{t.setPointerCapture(e.pointerId)}catch{}
+  const secAt = (x, y) => {const el = document.elementFromPoint(x, y); return el && el.closest('.psec')};
+  const move = ev => {
+    if(!ghost){if(Math.hypot(ev.clientX - sx, ev.clientY - sy) < 8) return;
+      ghost = t.cloneNode(true); ghost.className = 'tile ghost'; document.body.append(ghost)}
+    ghost.style.left = (ev.clientX - 22) + 'px'; ghost.style.top = (ev.clientY - 22) + 'px';
+    ghost.hidden = true; target = secAt(ev.clientX, ev.clientY); ghost.hidden = false;
+    pop.querySelectorAll('.psec').forEach(s => s.classList.toggle('drop', s === target));
+  };
+  const end = () => {
+    t.removeEventListener('pointermove', move); t.removeEventListener('pointerup', end); t.removeEventListener('pointercancel', end);
+    if(!ghost) return; ghost.remove(); dragEnded = true; setTimeout(() => dragEnded = false, 50);
+    pop.querySelectorAll('.psec').forEach(s => s.classList.remove('drop'));
+    const x = shapes.find(s => s.id === id);
+    if(x && target && +target.dataset.sec !== secOf(x)){saveLbl(); saveSecNames(); x.sec = +target.dataset.sec; x.updated = Date.now(); store.putShape(x); openStamps(true)}
+  };
+  t.addEventListener('pointermove', move); t.addEventListener('pointerup', end); t.addEventListener('pointercancel', end);
+}
+function saveSecNames(){
+  const ins = pop.querySelectorAll('.secname'); if(!ins.length) return;
+  const names = [...secNames.names]; ins.forEach(i => {const v = i.value.trim(); names[+i.dataset.sec] = v || 'Section ' + (+i.dataset.sec + 1)});
+  if(names.join('\n') === secNames.names.join('\n')) return;
+  secNames = {names, updated: Date.now()}; store.putSections();
+}
+function fitCap(el){
+  // largest size (9px down to 5px) where the label breaks only between words and fits in two lines
+  for(let fs = 9; fs >= 5; fs -= .5){el.style.fontSize = fs + 'px'; if(el.scrollWidth <= el.clientWidth + .5 && el.scrollHeight <= fs * 1.15 * 2 + 1) return}
+}
+function fitCaps(){pop.querySelectorAll('.cap').forEach(fitCap)}
+function saveLbl(){
+  const li = $('#sLbl'); if(!li || !editId) return; const s = shapes.find(s => s.id === editId); if(!s) return;
+  const v = li.value.trim(); if((s.label || '') === v) return;
+  s.label = v; s.updated = Date.now(); store.putShape(s);
+}
+$('#file').onchange = async e => {
+  const files = [...e.target.files]; e.target.value = ''; let n = 0, last = null;
+  for(const f of files){try{const s = await importPng(f); s.sec = importSec; shapes.push(s); n++; last = s; await store.putShape(s)}catch(err){console.warn(err); toast('Couldn\u2019t read ' + f.name)}}
+  if(n) toast(n === 1 ? 'Shape added.' : n + ' shapes added.');
+  stampEdit = false; openStamps(true);
+};
+function placeShape(id){
+  const s = shapes.find(s => s.id === id); if(!s) return;
+  const k = 200 / view.z / Math.max(s.w, s.h), w = r1(s.w * k), h = r1(s.h * k), c = toW(W / 2, H / 2);
+  let x = r1(c.x - w / 2), y = r1(c.y - h / 2); const step = 24 / view.z;
+  while(items.some(i => i.t === 'i' && Math.abs(i.x - x) < 2 && Math.abs(i.y - y) < 2)){x = r1(x + step); y = r1(y + step)}
+  const n = {id: rid(), t: 'i', s: id, x, y, w, h}; if(s.label) n.label = s.label;
+  setTool('move'); sel = n.id; commit([...items, n]); renderStampBtn();
+}
+let shapesSeq = 0;
+function importPng(f){return new Promise((res, rej) => {
+  const url = URL.createObjectURL(f), im = new Image();
+  im.onload = () => {const k = Math.min(1, 512 / Math.max(im.naturalWidth, im.naturalHeight)), w = Math.max(1, Math.round(im.naturalWidth * k)), h = Math.max(1, Math.round(im.naturalHeight * k));
+    const c = document.createElement('canvas'); c.width = w; c.height = h; c.getContext('2d').drawImage(im, 0, 0, w, h); URL.revokeObjectURL(url);
+    res({id: 's' + rid(), name: f.name.replace(/\.png$/i, ''), w, h, src: c.toDataURL('image/png'), created: Date.now() + shapesSeq++, updated: Date.now()})};
+  im.onerror = () => {URL.revokeObjectURL(url); rej(new Error('bad image'))}; im.src = url;
+})}
+async function hideShape(id){const s = shapes.find(s => s.id === id); if(!s) return; s.hidden = true; s.updated = Date.now(); if(st.stamp === id){st.stamp = null; LS.set('tool', st)}
+  await store.putShape(s); renderStampBtn(); openStamps(true)}
+
+/* ---------- dock dragging & pinning ---------- */
+const hint = $('#hint');
+function setEdge(e){dock.dataset.edge = e; LS.set('edge', e); closePop(); keepDockInView()}
+function keepDockInView(){}
+function nearest(x, y){const d = {left: x, right: W - x, top: y, bottom: H - y}; return Object.keys(d).reduce((a, b) => d[a] <= d[b] ? a : b)}
+function showHint(e){const s = hint.style; hint.style.display = 'block'; const t = 70;
+  Object.assign(s, e === 'top' ? {left: '20%', top: '8px', width: '60%', height: t + 'px'} : e === 'bottom' ? {left: '20%', top: (H - t - 8) + 'px', width: '60%', height: t + 'px'} : e === 'left' ? {left: '8px', top: '15%', width: t + 'px', height: '70%'} : {left: (W - t - 8) + 'px', top: '15%', width: t + 'px', height: '70%'})}
+const grip = $('#grip'); let gd = null;
+grip.addEventListener('pointerdown', e => {e.preventDefault(); grip.setPointerCapture(e.pointerId); const r = dock.getBoundingClientRect(); gd = {x: e.clientX, y: e.clientY, ox: e.clientX - r.left, oy: e.clientY - r.top, drag: false}});
+grip.addEventListener('pointermove', e => {if(!gd) return;
+  if(!gd.drag && Math.hypot(e.clientX - gd.x, e.clientY - gd.y) > 6){gd.drag = true; closePop(); dock.classList.add('free')}
+  if(gd.drag){dock.style.setProperty('--fx', (e.clientX - gd.ox) + 'px'); dock.style.setProperty('--fy', (e.clientY - gd.oy) + 'px'); showHint(nearest(e.clientX, e.clientY))}});
+grip.addEventListener('pointerup', e => {if(!gd) return; const g = gd; gd = null; hint.style.display = 'none';
+  if(g.drag){dock.classList.remove('free'); setEdge(nearest(e.clientX, e.clientY))} else openEdgeMenu()});
+grip.addEventListener('pointercancel', () => {gd = null; hint.style.display = 'none'; dock.classList.remove('free')});
+const EDGES = [['top', 'Top'], ['bottom', 'Bottom'], ['left', 'Left'], ['right', 'Right']];
+function edgeSeg(){return `<div class="seg" id="edges">${EDGES.map(([k, l]) => `<button data-e="${k}" class="${dock.dataset.edge === k ? 'on' : ''}">${l}</button>`).join('')}</div>`}
+function bindEdges(){pop.querySelectorAll('[data-e]').forEach(b => b.onclick = () => setEdge(b.dataset.e))}
+function openEdgeMenu(){openPop(grip, `<h3>Pin toolbar to</h3>${edgeSeg()}`, 'edge'); bindEdges()}
+
+/* ---------- more menu ---------- */
+$('#moreBtn').onclick = () => {
+  const bg = board.bg || 'plain';
+  openPop($('#moreBtn'), `<div class="row"><span>Background</span><div class="seg">${[['plain', 'Plain'], ['dots', 'Dots'], ['grid', 'Grid']].map(([k, l]) => `<button data-bg="${k}" class="${bg === k ? 'on' : ''}">${l}</button>`).join('')}</div></div>
+  <div class="row"><span>Toolbar</span>${edgeSeg()}</div>
+  ${LIVE_OK ? `<button class="mi" id="mLive">${lv.on ? (lv.conns.size ? 'Presenting on Mac' : 'Present on Mac: on') : 'Present on Mac'}</button>` : ''}
+  <button class="mi" id="mExp">Export as image (PNG)</button>
+  <button class="mi" id="mBak">Back up all boards</button>
+  <button class="mi" id="mRes">Restore from backup</button>
+  <button class="mi" id="mFit">Zoom to fit</button>
+  <button class="mi" id="mHide">Hide toolbar</button>
+  <button class="mi danger" id="mClear">Clear board</button>`, 'more');
+  bindEdges();
+  pop.querySelectorAll('[data-bg]').forEach(b => b.onclick = () => {board.bg = b.dataset.bg; pop.querySelectorAll('[data-bg]').forEach(x => x.classList.toggle('on', x === b)); changed(); redraw()});
+  $('#mExp').onclick = () => {closePop(); exportPng()};
+  if($('#mLive')) $('#mLive').onclick = () => openLive();
+  $('#mBak').onclick = () => {closePop(); backup()};
+  $('#mRes').onclick = () => {closePop(); $('#restoreFile').click()};
+  $('#mFit').onclick = () => {fit(); closePop()};
+  $('#mHide').onclick = () => {setChrome(false); closePop()};
+  $('#mClear').onclick = e => {const b = e.currentTarget; if(!b.classList.contains('arm')){b.classList.add('arm'); b.textContent = 'Tap again to clear everything'; return}
+    if(items.length) commit([]); sel = null; closePop(); toast('Board cleared. Undo brings it back.')};
+};
+function renderExport(){
+  if(!items.length) return null;
+  let a = Infinity, b = Infinity, c = -Infinity, d = -Infinity;
+  for(const it of items){const q = bbox(it); a = Math.min(a, q.x); b = Math.min(b, q.y); c = Math.max(c, q.x + q.w); d = Math.max(d, q.y + q.h)}
+  const pad = 40, w = c - a + pad * 2, h = d - b + pad * 2, k = Math.min(2, 8000 / Math.max(w, h));
+  const cv = document.createElement('canvas'); cv.width = Math.ceil(w * k); cv.height = Math.ceil(h * k);
+  const x = cv.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, cv.width, cv.height);
+  x.setTransform(k, 0, 0, k, (pad - a) * k, (pad - b) * k); for(const it of items) drawItem(x, it);
+  return cv;
+}
+async function exportPng(){
+  await flush();
+  const cv = renderExport(); if(!cv){toast('The board is empty, so there\u2019s nothing to export yet.'); return}
+  const name = (board.name || 'Whiteboard').replace(/[^\w\- ]+/g, '').trim() || 'Whiteboard';
+  let blob = null; try{blob = await new Promise((res, rej) => cv.toBlob(b => b ? res(b) : rej(new Error('empty')), 'image/png'))}catch(e){console.warn(e)}
+  if(!blob){toast('Couldn\u2019t make an image of this board.'); return}
+  const r = await saveFile(name + '.png', blob, 'image/png');
+  if(r === 'saved') toast('Image saved.'); else if(r === 'none') showImage(URL.createObjectURL(blob));
+}
+// Save a file: Claude's download prompt inside claude.ai, the iPad share sheet in the Home Screen app, or a plain download.
+async function saveFile(filename, blob, type){
+  const dl = window.claude && claude.use ? await Promise.race([claude.use('downloads'), sleep(3000).then(() => null)]).catch(() => null) : null;
+  if(dl){try{await dl.save({filename, data: blob}); return 'saved'}
+    catch(e){if(e && e.code === 'declined') return 'declined'; if(e && e.code === 'rate_limited'){toast('A save is already waiting for your answer.'); return 'declined'} console.warn(e)}}
+  try{const f = new File([blob], filename, {type});
+    if(navigator.canShare && navigator.canShare({files: [f]})){await navigator.share({files: [f]}); return 'shared'}}
+  catch(e){if(e && e.name === 'AbortError') return 'declined'; console.warn(e)}
+  if(window.claude) return 'none';
+  try{const a = document.createElement('a'), u = URL.createObjectURL(blob); a.href = u; a.download = filename; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 4000); return 'saved'}catch{return 'none'}
+}
+/* ---------- back up & restore ---------- */
+async function srcToData(src){
+  if(src.startsWith('data:')) return src;
+  try{const b = await (await fetch(src)).blob(); return await new Promise(r => {const fr = new FileReader(); fr.onload = () => r(fr.result); fr.onerror = () => r(null); fr.readAsDataURL(b)})}catch{return null}
+}
+async function backup(){
+  await flush();
+  const boards = [];
+  for(const m of recent()){const b = await store.loadBoard(m.id); if(b) boards.push({id: b.id, name: b.name, created: b.created, updated: b.updated, bg: b.bg, view: b.view, items: b.items})}
+  const shp = [];
+  for(const x of shapes){const src = await srcToData(x.src); if(src) shp.push({id: x.id, name: x.name, label: x.label || '', sec: secOf(x), w: x.w, h: x.h, src, hidden: !!x.hidden, created: x.created, updated: x.updated})}
+  const d = new Date(), stamp = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+  const blob = new Blob([JSON.stringify({app: 'whiteboard', v: 1, saved: Date.now(), boards, shapes: shp, sections: secNames})], {type: 'application/json'});
+  const r = await saveFile('whiteboard-backup-' + stamp + '.json', blob, 'application/json');
+  if(r === 'saved' || r === 'shared') toast(boards.length + (boards.length === 1 ? ' board' : ' boards') + ' and ' + shp.length + (shp.length === 1 ? ' shape' : ' shapes') + ' backed up.');
+  else if(r === 'none') toast('Saving files isn\u2019t available in this view.');
+}
+$('#restoreFile').onchange = async e => {
+  const f = e.target.files[0]; e.target.value = ''; if(!f) return;
+  let data; try{data = JSON.parse(await f.text())}catch{toast('That file isn\u2019t a whiteboard backup.'); return}
+  if(!data || !['whiteboard', 'whiteboard-library'].includes(data.app)){toast('That file isn\u2019t a whiteboard backup.'); return}
+  const {nb, ns} = await mergeData(data);
+  toast(nb || ns ? 'Restored ' + nb + (nb === 1 ? ' board' : ' boards') + ' and ' + ns + (ns === 1 ? ' shape.' : ' shapes.') : 'Everything in that backup is already here.');
+  if(!$('#shade').hidden) renderBoards();
+};
+// Merge a backup or app library into this device. With seen (library mode), only add what is missing and was never added before,
+// so shapes or boards you removed don't come back, and never overwrite your own edits.
+async function mergeData(data, seen){
+  let nb = 0, ns = 0;
+  for(const x of (Array.isArray(data.shapes) ? data.shapes : [])){
+    if(!x || typeof x.id !== 'string' || typeof x.src !== 'string' || !x.src.startsWith('data:image/')) continue;
+    const have = shapes.find(s => s.id === x.id);
+    if(seen){if(have || seen.has(x.id)){seen.add(x.id); continue} seen.add(x.id)}
+    if(have){if((+x.updated || 0) > (have.updated || 0)){have.label = String(x.label || ''); have.sec = [0, 1, 2].includes(x.sec) ? x.sec : 0; have.hidden = !!x.hidden; have.updated = +x.updated; await store.putShape(have); ns++} continue}
+    const s = {id: x.id, name: String(x.name || ''), label: String(x.label || ''), sec: [0, 1, 2].includes(x.sec) ? x.sec : 0, w: +x.w || 100, h: +x.h || 100, src: x.src, hidden: !!x.hidden, created: +x.created || Date.now(), updated: +x.updated || Date.now()};
+    shapes.push(s); await store.putShape(s); ns++;
+  }
+  shapes.sort((a, b) => a.created - b.created);
+  if(data.sections && Array.isArray(data.sections.names) && (seen ? !secNames.updated : (+data.sections.updated || 0) > secNames.updated)){secNames = {names: data.sections.names.slice(0, SECS).map(x => String(x).slice(0, 40)), updated: +data.sections.updated}; while(secNames.names.length < SECS) secNames.names.push('Section ' + (secNames.names.length + 1)); await store.putSections()}
+  for(const b of (Array.isArray(data.boards) ? data.boards : [])){
+    if(!b || typeof b.id !== 'string' || !/^b[\w-]+$/.test(b.id) || !Array.isArray(b.items)) continue;
+    if(seen){if(metas.has(b.id) || seen.has(b.id)){seen.add(b.id); continue} seen.add(b.id)}
+    const m = metas.get(b.id); if(m && m.updated >= (+b.updated || 0)) continue;
+    const bd = {id: b.id, name: String(b.name || 'Restored board'), created: +b.created || Date.now(), updated: +b.updated || Date.now(), bg: ['plain', 'dots', 'grid'].includes(b.bg) ? b.bg : 'plain', view: b.view && isFinite(b.view.z) ? b.view : {x: 0, y: 0, z: 1}, items: b.items, thumb: null};
+    const keep = items, kb = board; items = bd.items; bd.thumb = makeThumb(); items = keep; board = kb;
+    await store.saveBoard(bd); nb++;
+  }
+  return {nb, ns};
+}
+// App library: a library.json file published with the Home Screen app. It refills shapes (and any boards in it)
+// whenever this device's storage is empty, such as after the Home Screen icon is removed and added again.
+async function loadLibrary(){
+  if(window.claude || location.protocol === 'file:') return;
+  let data; try{const r = await fetch('library.json', {cache: 'no-cache'}); if(!r.ok) return; data = await r.json()}catch{return}
+  if(!data || !['whiteboard', 'whiteboard-library'].includes(data.app)) return;
+  const seen = new Set((await idb.get('settings:libSeen')) || []);
+  const {nb, ns} = await mergeData(data, seen);
+  await idb.set('settings:libSeen', [...seen]);
+  if(nb || ns){renderStampBtn(); if(!$('#shade').hidden) renderBoards(); toast('Loaded ' + (ns ? ns + (ns === 1 ? ' shape' : ' shapes') : '') + (ns && nb ? ' and ' : '') + (nb ? nb + (nb === 1 ? ' board' : ' boards') : '') + ' from the app library.')}
+  return nb;
+}
+async function saveLibrary(){
+  const shp = [];
+  for(const x of shapes){if(x.hidden) continue; const src = await srcToData(x.src); if(src) shp.push({id: x.id, name: x.name, label: x.label || '', sec: secOf(x), w: x.w, h: x.h, src, created: x.created, updated: x.updated})}
+  if(!shp.length){toast('There are no shapes to save yet.'); return}
+  const blob = new Blob([JSON.stringify({app: 'whiteboard-library', v: 1, saved: Date.now(), sections: secNames, shapes: shp})], {type: 'application/json'});
+  const r = await saveFile('library.json', blob, 'application/json');
+  if(r === 'saved' || r === 'shared') toast(shp.length + (shp.length === 1 ? ' shape' : ' shapes') + ' saved as library.json.');
+  else if(r === 'none') toast('Saving files isn\u2019t available in this view.');
+}
+function showImage(url){
+  const o = document.createElement('div'); o.id = 'imgview';
+  o.innerHTML = '<div class="ivbar"><span>Press and hold the image to save or share it.</span><button class="btn" id="ivClose">Done</button></div>';
+  const im = document.createElement('img'); im.src = url; im.alt = 'Board image'; o.append(im); document.body.append(o);
+  $('#ivClose').onclick = () => {o.remove(); URL.revokeObjectURL(url)};
+}
+function fit(){
+  if(!items.length){view.x = 0; view.y = 0; view.z = 1; redraw(); viewChanged(); return}
+  let a = Infinity, b = Infinity, c = -Infinity, d = -Infinity;
+  for(const it of items){const q = bbox(it); a = Math.min(a, q.x); b = Math.min(b, q.y); c = Math.max(c, q.x + q.w); d = Math.max(d, q.y + q.h)}
+  const pad = 80, z = clamp(Math.min((W - pad * 2) / (c - a || 1), (H - pad * 2) / (d - b || 1)), .1, 4);
+  view.z = z; view.x = W / 2 - (a + c) / 2 * z; view.y = H / 2 - (b + d) / 2 * z; redraw(); viewChanged();
+}
+function setChrome(on){dock.hidden = !on; $('#peek').hidden = on; if(!on){sel = null; redraw()}}
+$('#peek').onclick = () => setChrome(true);
+
+/* ---------- full screen ---------- */
+const fsEl = () => document.fullscreenElement || document.webkitFullscreenElement;
+const FS_IN = '<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>', FS_OUT = '<path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/>';
+$('#fsBtn').onclick = async () => {
+  closePop();
+  if(fsEl()){try{await (document.exitFullscreen || document.webkitExitFullscreen).call(document)}catch{} return}
+  const el = document.documentElement, req = el.requestFullscreen || el.webkitRequestFullscreen;
+  try{if(!req || !(document.fullscreenEnabled || document.webkitFullscreenEnabled)) throw 0; await req.call(el)}
+  catch{toast('This browser view doesn\u2019t allow full screen. Open the page on its own or add it to your Home Screen for edge-to-edge.', 5000)}
+};
+const fsChange = () => {$('#fsIc').innerHTML = fsEl() ? FS_OUT : FS_IN; setTimeout(resize, 60)};
+document.addEventListener('fullscreenchange', fsChange); document.addEventListener('webkitfullscreenchange', fsChange);
+
+/* ---------- keyboard ---------- */
+addEventListener('keydown', e => {
+  if(e.target.closest('input,textarea')) return;
+  const k = e.key.toLowerCase();
+  if((e.metaKey || e.ctrlKey) && k === 'z'){e.preventDefault(); e.shiftKey ? redo() : undo(); return}
+  if((e.metaKey || e.ctrlKey) && k === 'y'){e.preventDefault(); redo(); return}
+  if(e.metaKey || e.ctrlKey || e.altKey) return;
+  const map = {v: 'move', p: 'pen', e: 'eraser', r: 'rect', o: 'ellipse', l: 'line', t: 'text'};
+  if(map[k]) setTool(map[k]);
+  else if((k === 'backspace' || k === 'delete') && selItem()) $('#selDel').click();
+  else if(k === 'escape'){closePop(); sel = null; needLive = true; tick(); if(!$('#shade').hidden) closeBoards()}
+});
+
+/* ---------- storage: this device (IndexedDB) ---------- */
+const idb = {
+  db: null, mem: new Map(),
+  open(){return new Promise(res => {try{const r = indexedDB.open('whiteboard', 1); r.onupgradeneeded = () => r.result.createObjectStore('kv'); r.onsuccess = () => {this.db = r.result; res(true)}; r.onerror = () => res(false); r.onblocked = () => res(false)}catch{res(false)}})},
+  req(mode, f){return new Promise(res => {if(!this.db) return res(undefined); try{const tx = this.db.transaction('kv', mode), q = f(tx.objectStore('kv')); tx.oncomplete = () => res(q.result); tx.onerror = () => res(undefined)}catch{res(undefined)}})},
+  async get(k){if(!this.db) return this.mem.get(k); return this.req('readonly', s => s.get(k))},
+  async set(k, v){if(!this.db){this.mem.set(k, v); return} return this.req('readwrite', s => s.put(v, k))},
+  async del(k){if(!this.db){this.mem.delete(k); return} return this.req('readwrite', s => s.delete(k))},
+  async all(prefix){if(!this.db) return [...this.mem].filter(([k]) => k.startsWith(prefix)).map(([, v]) => v); return (await this.req('readonly', s => s.getAll(IDBKeyRange.bound(prefix, prefix + '\uffff')))) || []},
+};
+
+/* ---------- storage: Claude account (db + assets), when available ---------- */
+const cloud = {
+  ok: false, db: null, uid: null, assets: null, n: new Map(),
+  col(){return this.db.collection('data/users/' + this.uid)},
+  shp(){return this.db.doc('data/users/' + this.uid + '/settings').collection('shapes')},
+  async listMeta(){const s = await this.col().get(); return {cache: s.metadata.fromCache, list: s.docs.filter(d => d.id[0] === 'b').map(d => ({id: d.id, ...d.data()}))}},
+  async listShapes(){const s = await this.shp().get(); return s.docs.map(d => ({id: d.id, ...d.data()}))},
+  async load(id){
+    const m = await this.col().doc(id).get(); if(!m.exists) return null; const md = m.data();
+    const ps = await this.col().doc(id).collection('parts').get();
+    const parts = ps.docs.filter(d => +d.id < (md.n || 0)).sort((a, b) => a.id - b.id).map(d => d.data().s);
+    if(parts.length !== md.n) throw new Error('incomplete');
+    const body = JSON.parse(parts.join('')); this.n.set(id, md.n);
+    return {id, name: md.name, created: md.created, updated: md.updated, thumb: md.thumb || null, ...body};
+  },
+  async save(b){
+    const str = JSON.stringify({items: b.items, bg: b.bg, view: b.view}), CH = 200000, n = Math.max(1, Math.ceil(str.length / CH)), ref = this.col().doc(b.id);
+    for(let i = 0; i < n; i++) await ref.collection('parts').doc(String(i)).set({s: str.slice(i * CH, (i + 1) * CH)});
+    await ref.set({name: b.name, created: b.created || b.updated, updated: b.updated, thumb: b.thumb || null, n});
+    const old = this.n.get(b.id) || 0; for(let i = n; i < old; i++) await ref.collection('parts').doc(String(i)).delete();
+    this.n.set(b.id, n);
+  },
+  async del(id){const ref = this.col().doc(id); const ps = await ref.collection('parts').get(); await ref.delete(); for(const d of ps.docs) await ref.collection('parts').doc(d.id).delete()},
+  async putShape(s){
+    const doc = {name: s.name, sec: secOf(s), label: s.label || '', created: s.created || s.updated, w: s.w, h: s.h, hidden: !!s.hidden, updated: s.updated};
+    if(!s.asset && !s.hidden && this.assets && s.src.startsWith('data:')){
+      const bin = atob(s.src.split(',')[1]), u = new Uint8Array(bin.length); for(let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
+      const r = await this.assets.upload(new Blob([u], {type: 'image/png'})); s.asset = r.id;
+    }
+    if(s.asset) doc.asset = s.asset; else if(s.src.length < 180000) doc.src = s.src; else throw new Error('too big');
+    await this.shp().doc(s.id).set(doc);
+  },
+};
+let syncMsg = 'Saved on this device';
+function setSync(m){syncMsg = m; const el = $('#sync'); if(el) el.textContent = m}
+
+const metas = new Map(); // id -> {id,name,updated,created,thumb,src,synced}
+const store = {
+  async saveBoard(b){
+    const meta = {id: b.id, name: b.name, created: b.created, updated: b.updated, thumb: b.thumb, synced: metas.get(b.id)?.synced || false, src: 'local'};
+    metas.set(b.id, meta);
+    await idb.set('board:' + b.id, b); await idb.set('meta:' + b.id, meta);
+    if(cloud.ok) queueCloud(b);
+  },
+  async loadBoard(id){
+    const m = metas.get(id);
+    if(m && m.src === 'cloud' && cloud.ok){try{const b = await cloud.load(id); if(b){await idb.set('board:' + id, b); const lm = {...m, src: 'local', synced: true}; metas.set(id, lm); await idb.set('meta:' + id, lm); return b}}catch(e){console.warn(e)}}
+    return await idb.get('board:' + id);
+  },
+  async delBoard(id){metas.delete(id); await idb.del('board:' + id); await idb.del('meta:' + id); if(cloud.ok){try{await cloud.del(id)}catch(e){console.warn(e)}}},
+  async putSections(){
+    await idb.set('settings:sections', secNames);
+    if(cloud.ok){try{await cloud.db.doc('data/users/' + cloud.uid + '/settings').set({sections: secNames.names, sectionsUpdated: secNames.updated})}catch(e){console.warn(e)}}
+  },
+  async putShape(s){
+    const {id, name, label, sec, w, h, src, asset, hidden, created, updated} = s;
+    await idb.set('shape:' + id, {id, name, label, sec, w, h, src, asset, hidden, created, updated, synced: s.synced});
+    if(cloud.ok){try{await cloud.putShape(s); s.synced = true; await idb.set('shape:' + id, {...s})}catch(e){console.warn(e); setSync('Saved on this device (account sync failed for a shape)')}}
+  },
+};
+const pend = new Map(); let pumping = false;
+function queueCloud(b){pend.set(b.id, b); if(!pumping) pump()}
+async function pump(){pumping = true;
+  while(pend.size){const [id, b] = pend.entries().next().value; pend.delete(id);
+    try{await cloud.save(b); const m = metas.get(id); if(m && !m.synced){m.synced = true; await idb.set('meta:' + id, m)} setSync('Synced to your Claude account')}
+    catch(e){console.warn(e); setSync(e && e.code === 'quota_exceeded' ? 'Account storage is full: saving on this device only' : 'Saved on this device (account sync will retry on next change)')}}
+  pumping = false}
+
+/* ---------- boards ---------- */
+let saveT = 0, dirty = false, edits = 0, viewT = 0;
+function changed(){if(!board) return; dirty = true; edits++; board.updated = Date.now(); clearTimeout(saveT); saveT = setTimeout(saveNow, 900)}
+function viewChanged(){if(!board || board.fresh) return; board.view = {...view}; clearTimeout(viewT); viewT = setTimeout(() => {if(!dirty && board) idb.set('board:' + board.id, snap(false))}, 800)}
+function snap(thumb){return {id: board.id, name: board.name, created: board.created, updated: board.updated, bg: board.bg || 'plain', view: {x: r1(view.x), y: r1(view.y), z: view.z}, items, thumb: thumb ? makeThumb() : (board.thumb || null)}}
+async function saveNow(){if(!dirty || !board) return; dirty = false; board.fresh = false; const b = snap(true); board.thumb = b.thumb; await store.saveBoard(b); if(!$('#shade').hidden) renderBoards()}
+function makeThumb(){
+  try{const c = document.createElement('canvas'), tw = 300, th = 200; c.width = tw; c.height = th; const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, tw, th);
+    if(items.length){let a = Infinity, b = Infinity, cc = -Infinity, d = -Infinity; for(const it of items){const q = bbox(it); a = Math.min(a, q.x); b = Math.min(b, q.y); cc = Math.max(cc, q.x + q.w); d = Math.max(d, q.y + q.h)}
+      const k = Math.min((tw - 20) / (cc - a || 1), (th - 20) / (d - b || 1), 1.5); x.setTransform(k, 0, 0, k, tw / 2 - (a + cc) / 2 * k, th / 2 - (b + d) / 2 * k); for(const it of items) drawItem(x, it)}
+    return c.toDataURL('image/jpeg', .6)}catch{return null}
+}
+function nameFor(){const d = new Date(); return 'Board ' + d.toLocaleDateString(undefined, {month: 'short', day: 'numeric'}) + ', ' + d.toLocaleTimeString(undefined, {hour: 'numeric', minute: '2-digit'})}
+async function flush(){clearTimeout(saveT); await saveNow()}
+function show(b){
+  if(editing){editing = null; ta.hidden = true}
+  board = b; items = b.items || []; b.items = items; undoS = []; redoS = []; sel = null; hidden = new Set(); action = null; edits = 0;
+  Object.assign(view, b.view && isFinite(b.view.z) ? b.view : {x: 0, y: 0, z: 1}); LS.set('last', b.id);
+  updUndo(); redraw();
+}
+async function newBoard(){await flush(); const t = Date.now(); show({id: 'b' + rid(), name: nameFor(), created: t, updated: t, bg: board ? board.bg : 'plain', items: [], fresh: true})}
+async function openBoard(id){if(board && board.id === id) return; await flush(); const b = await store.loadBoard(id); if(!b){toast('Couldn\u2019t open that board.'); return} show(b)}
+const recent = () => [...metas.values()].sort((a, b) => b.updated - a.updated);
+
+$('#boardsBtn').onclick = async () => {closePop(); endText(true); await flush(); $('#shade').hidden = false; renderBoards()};
+function closeBoards(){$('#shade').hidden = true}
+$('#closeBoards').onclick = closeBoards;
+$('#shade').addEventListener('pointerdown', e => {if(e.target.id === 'shade') closeBoards()});
+$('#newBoard').onclick = async () => {await newBoard(); closeBoards(); toast('New board. It saves as soon as you draw.')};
+let renaming = null, arming = null;
+const IC_EDIT = '<svg viewBox="0 0 24 24"><path d="M4 20l4.2-1L19 8.2a2.1 2.1 0 0 0-3-3L5.2 16z"/></svg>', IC_DEL = '<svg viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>';
+function renderBoards(){
+  const list = recent(), cur = board && !board.fresh ? board.id : null;
+  const showCur = board && board.fresh ? [{id: board.id, name: board.name, updated: board.updated, thumb: null, fresh: true}] : [];
+  const all = [...showCur, ...list];
+  $('#cards').innerHTML = all.length ? all.map(m => `<div class="card ${m.id === (board && board.id) ? 'cur' : ''}" data-id="${esc(m.id)}">
+    <button class="th" data-open aria-label="Open ${esc(m.name)}" style="${m.thumb && /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(m.thumb) ? `background-image:url(${m.thumb})` : ''}"></button>
+    <div class="meta">${renaming === m.id ? `<input id="rn" value="${esc(m.name)}" aria-label="Board name" maxlength="80">` :
+      `<div class="nm"><b>${esc(m.name)}</b><small>${m.fresh ? 'Not saved yet' : esc(new Date(m.updated).toLocaleString(undefined, {month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit'}))}</small></div>
+      <button class="ib" data-ren aria-label="Rename" title="Rename">${IC_EDIT}</button>${m.fresh ? '' : `<button class="ib del ${arming === m.id ? 'arm' : ''}" data-del aria-label="Delete" title="Delete">${arming === m.id ? 'Delete?' : IC_DEL}</button>`}`}</div></div>`).join('')
+    : '<p style="padding:0 0 10px;color:#6b7280">No boards yet.</p>';
+  const rn = $('#rn'); if(rn){rn.focus(); rn.select();
+    const done = async ok => {if(renaming == null) return; const id = renaming; renaming = null; const v = rn.value.trim(); if(ok && v) await renameBoard(id, v); renderBoards()};
+    rn.onkeydown = e => {if(e.key === 'Enter') done(true); if(e.key === 'Escape') done(false)}; rn.onblur = () => done(true)}
+}
+$('#cards').addEventListener('click', async e => {
+  const card = e.target.closest('.card'); if(!card) return; const id = card.dataset.id;
+  if(e.target.closest('[data-open]')){arming = null; await openBoard(id); closeBoards(); return}
+  if(e.target.closest('[data-ren]')){arming = null; renaming = id; renderBoards(); return}
+  if(e.target.closest('[data-del]')){if(arming !== id){arming = id; renderBoards(); return}
+    arming = null; const wasCur = board && board.id === id; await store.delBoard(id);
+    if(wasCur){const r = recent(); if(r.length) await openBoardForce(r[0].id); else {board = null; await newBoard()}}
+    renderBoards(); toast('Board deleted.')}
+});
+async function openBoardForce(id){const b = await store.loadBoard(id); if(b) show(b)}
+async function renameBoard(id, name){
+  if(board && board.id === id){board.name = name; if(board.fresh){renderBoards(); return} changed(); await flush(); return}
+  const b = await store.loadBoard(id); if(!b) return; b.name = name; b.updated = Date.now(); await store.saveBoard(b);
+}
+document.addEventListener('visibilitychange', () => {if(document.visibilityState === 'hidden') flush()});
+addEventListener('pagehide', () => flush());
+
+/* ---------- account sync ---------- */
+async function connectCloud(){
+  if(!(window.claude && claude.use)) return;
+  try{
+    const db = await Promise.race([claude.use('db'), sleep(20000).then(() => null)]); if(!db) return;
+    const user = await claude.use('user'); const uid = user && await user.id(); if(!uid) return;
+    cloud.db = db; cloud.uid = uid; cloud.assets = await claude.use('assets').catch(() => null);
+    const [{cache, list}, cs] = await Promise.all([cloud.listMeta(), cloud.listShapes()]);
+    cloud.ok = true; setSync('Synced to your Claude account');
+    // shapes
+    const byId = new Map(shapes.map(s => [s.id, s]));
+    for(const c of cs){const l = byId.get(c.id);
+      if(!l){const s = {id: c.id, name: c.name, label: c.label || '', sec: c.sec || 0, created: c.created || c.updated, w: c.w, h: c.h, asset: c.asset, src: c.asset ? '/_blob/' + c.asset : (c.src || ''), hidden: c.hidden, updated: c.updated, synced: true}; if(s.src){shapes.push(s); idb.set('shape:' + s.id, s)}}
+      else if(c.updated > l.updated){l.hidden = c.hidden; l.name = c.name; l.label = c.label || ''; l.sec = c.sec || 0; l.updated = c.updated; idb.set('shape:' + l.id, l)}}
+    shapes.sort((a, b) => a.created - b.created);
+    try{const sd = await cloud.db.doc('data/users/' + uid + '/settings').get(); const d = sd.exists ? sd.data() : null;
+      if(d && Array.isArray(d.sections) && (d.sectionsUpdated || 0) > secNames.updated){secNames = {names: d.sections.slice(0, SECS).map(String), updated: d.sectionsUpdated}; while(secNames.names.length < SECS) secNames.names.push('Section ' + (secNames.names.length + 1)); idb.set('settings:sections', secNames)}
+      else if(secNames.updated && (!d || (d.sectionsUpdated || 0) < secNames.updated)) store.putSections()}catch(e){console.warn(e)}
+    const cids = new Set(cs.map(c => c.id));
+    for(const s of shapes) if(!cids.has(s.id) && !s.synced) store.putShape(s);
+    renderStampBtn();
+    // boards
+    const cm = new Map(list.map(c => [c.id, c]));
+    for(const c of list){cloud.n.set(c.id, c.n || 0); const l = metas.get(c.id); if(!l || c.updated > l.updated) metas.set(c.id, {id: c.id, name: c.name, created: c.created, updated: c.updated, thumb: c.thumb, src: 'cloud', synced: true})}
+    if(!cache) for(const m of [...metas.values()]){const c = cm.get(m.id);
+      if(!c && m.synced){if(!(board && board.id === m.id && edits)){metas.delete(m.id); idb.del('board:' + m.id); idb.del('meta:' + m.id)}}
+      else if(!c || m.updated > c.updated){const b = await idb.get('board:' + m.id); if(b) queueCloud(b)}}
+    if(board && !edits && !dirty){
+      if(board.fresh && metas.size){const r = recent(); const pick = r.find(m => m.id === LS.get('last')) || r[0]; await openBoardForce(pick.id)}
+      else if(!board.fresh){const m = metas.get(board.id); if(m && m.src === 'cloud') await openBoardForce(board.id); else if(!m){const r = recent(); if(r.length) await openBoardForce(r[0].id); else await newBoard()}}
+    }
+    if(!$('#shade').hidden) renderBoards();
+  }catch(e){console.warn('account sync unavailable', e); cloud.ok = false}
+}
+
+
+/* ---------- present on a Mac: live link to a full-screen viewer page ---------- */
+const VIEWER = /[?&]viewer\b/.test(location.search) || /viewer\.html$/.test(location.pathname);
+const LIVE_OK = !window.claude && /^https?:$/.test(location.protocol);
+const PEER_PREFIX = 'ipadwb-';
+const lv = {on: false, peer: null, conns: new Set(), status: '', ok: false, retryT: 0, kickT: 0};
+function loadPeerLib(){
+  if(window.Peer) return Promise.resolve();
+  return new Promise((res, rej) => {const sc = document.createElement('script'); sc.src = 'peerjs.min.js'; sc.onload = res; sc.onerror = () => rej(new Error('peerjs')); document.head.append(sc)});
+}
+const peerOpts = () => Object.assign({debug: 0}, LS.get('peerServer', null) || {});
+// Messages are JSON text, split into pieces so large images get through.
+function lsend(c, obj){
+  if(!c || !c.open) return; const str = JSON.stringify(obj), N = 16000;
+  try{if(str.length <= N){c.send('1' + str); return}
+    const id = rid(), n = Math.ceil(str.length / N); for(let i = 0; i < n; i++) c.send('2' + id + ':' + i + ':' + n + ':' + str.slice(i * N, (i + 1) * N))}catch(e){console.warn(e)}
+}
+function lreader(){
+  const parts = new Map();
+  return d => {
+    if(typeof d !== 'string') return null;
+    if(d[0] === '1'){try{return JSON.parse(d.slice(1))}catch{return null}}
+    const m = /^2([^:]+):(\d+):(\d+):/.exec(d); if(!m) return null;
+    const [, id, i, n] = m; let a = parts.get(id); if(!a){a = {got: 0, s: []}; parts.set(id, a)}
+    if(a.s[+i] == null){a.s[+i] = d.slice(m[0].length); a.got++}
+    if(a.got < +n) return null; parts.delete(id); try{return JSON.parse(a.s.join(''))}catch{return null}
+  };
+}
+function liveCode(){
+  let c = LS.get('liveCode', null);
+  if(!c){const A = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; c = Array.from({length: 6}, () => A[Math.floor(Math.random() * A.length)]).join(''); LS.set('liveCode', c)}
+  return c;
+}
+const viewerUrl = () => new URL('viewer.html', location.href).href.replace(/^https?:\/\//, '');
+function liveStatus(m, ok){lv.status = m; lv.ok = !!ok; $('#moreBtn').classList.toggle('live', lv.on && lv.conns.size > 0);
+  const el = $('#lst'); if(el){el.classList.toggle('ok', lv.ok); el.querySelector('span').textContent = m}}
+function liveIdle(){liveStatus(lv.conns.size ? 'Mac connected' : 'Waiting for the Mac to connect', lv.conns.size > 0)}
+async function liveStart(){
+  lv.on = true; LS.set('live', true); liveStatus('Connecting\u2026');
+  try{await loadPeerLib()}catch{liveStatus('Couldn\u2019t start. Check the internet connection.'); clearTimeout(lv.retryT); lv.retryT = setTimeout(() => lv.on && liveStart(), 5000); return}
+  livePeer();
+}
+function livePeer(){
+  if(!lv.on) return; clearTimeout(lv.retryT);
+  if(lv.peer){try{lv.peer.destroy()}catch{}} lv.conns.clear();
+  let p; try{p = new Peer(PEER_PREFIX + liveCode().toLowerCase(), peerOpts())}catch(e){console.warn(e); liveStatus('This browser can\u2019t present live.'); return}
+  lv.peer = p;
+  p.on('open', liveIdle);
+  p.on('connection', c => {
+    c.on('open', () => {lv.conns.add(c); c.imgs = new Set(); c.items = null; liveIdle(); liveSend(c)});
+    const gone = () => {lv.conns.delete(c); if(lv.peer === p) liveIdle()};
+    c.on('close', gone); c.on('error', gone);
+  });
+  p.on('disconnected', () => {if(lv.on && lv.peer === p && !p.destroyed){liveStatus('Reconnecting\u2026'); setTimeout(() => {try{if(lv.peer === p && !p.destroyed) p.reconnect()}catch{}}, 1500)}});
+  p.on('error', e => {
+    if(!lv.on || lv.peer !== p) return; const t = e && e.type;
+    if(t === 'peer-unavailable') return;
+    if(t === 'browser-incompatible'){liveStatus('This browser can\u2019t present live.'); return}
+    liveStatus(t === 'network' || t === 'server-error' || t === 'socket-error' || t === 'socket-closed' ? 'No connection. Retrying\u2026' : 'Reconnecting\u2026');
+    clearTimeout(lv.retryT); lv.retryT = setTimeout(livePeer, t === 'unavailable-id' ? 6000 : 3000);
+  });
+}
+function liveStop(){
+  lv.on = false; LS.set('live', false); clearTimeout(lv.retryT);
+  if(lv.peer){try{lv.peer.destroy()}catch{}} lv.peer = null; lv.conns.clear(); liveStatus('Off');
+}
+function liveKick(){if(lv.kickT) return; lv.kickT = setTimeout(() => {lv.kickT = 0; for(const c of lv.conns) liveSend(c)}, 30)}
+function livePreview(){
+  if(editing){const t = ta.value.replace(/\s+$/, '');
+    if(editing.label) return {...editing.it, label: t || undefined};
+    return t ? {...editing.it, text: t} : null}
+  return action && action.preview ? action.preview : null;
+}
+function liveSend(c){
+  if(!board) return;
+  const msg = {t: 's', view: {x: view.x, y: view.y, z: view.z}, W, H, bg: board.bg || 'plain', hidden: [...hidden], pv: livePreview(), board: board.id};
+  if(editing && editing.label) msg.hidden.push(editing.it.id);
+  if(c.items !== items || c.upd !== board.updated || c.board !== board.id){
+    const all = msg.pv ? [...items, msg.pv] : items;
+    for(const it of all) if(it.t === 'i' && !c.imgs.has(it.s)){const sh = shapes.find(x => x.id === it.s); if(sh && sh.src.startsWith('data:')){lsend(c, {t: 'img', id: sh.id, src: sh.src}); c.imgs.add(sh.id)}}
+    msg.items = items; c.items = items; c.upd = board.updated; c.board = board.id;
+  } else if(msg.pv && msg.pv.t === 'i' && !c.imgs.has(msg.pv.s)){const sh = shapes.find(x => x.id === msg.pv.s); if(sh && sh.src.startsWith('data:')){lsend(c, {t: 'img', id: sh.id, src: sh.src}); c.imgs.add(sh.id)}}
+  lsend(c, msg);
+}
+function openLive(){
+  const html = `<div class="livebox"><h3>Present on Mac</h3>
+    ${lv.on ? `<p>On the Mac, open <b>${esc(viewerUrl())}</b> and enter this code. The Mac remembers it for next time.</p>
+    <div class="livecode">${esc(liveCode())}</div>
+    <div class="livest ${lv.ok ? 'ok' : ''}" id="lst"><i></i><span>${esc(lv.status)}</span></div>
+    <button class="mi" id="lOff">Stop presenting</button>`
+    : `<p>Show this board live in a full-screen window on your Mac, at the Mac\u2019s full width. Then share that window instead of mirroring the iPad.</p>
+    <button class="mi" id="lOn">Start presenting</button>`}</div>`;
+  pop.innerHTML = html; pop.hidden = false; popFor = 'live'; placePop($('#moreBtn'));
+  if($('#lOn')) $('#lOn').onclick = async () => {await liveStart(); openLive()};
+  if($('#lOff')) $('#lOff').onclick = () => {liveStop(); closePop(); toast('Stopped presenting.')};
+}
+document.addEventListener('visibilitychange', () => {
+  if(document.visibilityState === 'visible' && lv.on && (!lv.peer || lv.peer.destroyed || lv.peer.disconnected)) livePeer();
+});
+
+/* ---------- viewer page (runs on the Mac) ---------- */
+function startViewer(){
+  document.body.classList.add('viewer'); document.title = 'Whiteboard viewer';
+  board = {id: 'viewer', bg: 'plain'}; items = []; dock.hidden = true;
+  const w = document.createElement('div'); w.id = 'vwin';
+  w.innerHTML = `<div class="card"><h1>Whiteboard viewer</h1><p>On the iPad, open the More menu, tap <b>Present on Mac</b>, then type the code it shows.</p>
+    <input id="vcode" maxlength="6" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="Code from the iPad"><button id="vgo">Connect</button><div id="vmsg"></div></div>`;
+  const pill = document.createElement('div'); pill.id = 'vpill'; pill.hidden = true;
+  pill.innerHTML = '<span id="vps"></span><button id="vfs">Full screen</button><button id="vchg">Change code</button>';
+  document.body.append(w, pill);
+  let peer = null, conn = null, code = LS.get('viewCode', ''), retryT = 0, host = null, idleT = 0;
+  const msg = m => {$('#vmsg').textContent = m; $('#vps').textContent = m};
+  const fit = () => {if(!host) return; const k = Math.min(W / host.W, H / host.H); view.z = host.view.z * k;
+    const cx = (host.W / 2 - host.view.x) / host.view.z, cy = (host.H / 2 - host.view.y) / host.view.z;
+    view.x = W / 2 - cx * view.z; view.y = H / 2 - cy * view.z; redraw()};
+  addEventListener('resize', fit);
+  const rd = lreader();
+  const onData = d => {const m = rd(d); if(!m) return;
+    if(m.t === 'img'){if(!shapes.some(x => x.id === m.id) && typeof m.src === 'string' && m.src.startsWith('data:image/')) shapes.push({id: m.id, src: m.src}); return}
+    if(m.t === 's'){host = m; if(m.items) items = m.items; board.bg = m.bg; hidden = new Set(m.hidden || []); action = m.pv ? {preview: m.pv} : null; fit()}};
+  const retry = (ms = 3000) => {clearTimeout(retryT); retryT = setTimeout(connect, ms)};
+  const showPill = () => {pill.hidden = false; pill.classList.remove('fade'); document.body.classList.remove('idle'); clearTimeout(idleT);
+    idleT = setTimeout(() => {if(conn && conn.open){pill.classList.add('fade'); document.body.classList.add('idle')}}, 2500)};
+  async function connect(){
+    clearTimeout(retryT); if(!code) return;
+    try{await loadPeerLib()}catch{msg('Couldn\u2019t load. Check the internet connection.'); return retry(5000)}
+    if(!peer || peer.destroyed){peer = new Peer(peerOpts());
+      peer.on('error', e => {const t = e && e.type; msg(t === 'peer-unavailable' ? 'Waiting for the iPad. Tap Present on Mac there.' : 'No connection. Retrying\u2026'); if(t !== 'peer-unavailable'){try{peer.destroy()}catch{} peer = null} retry(t === 'peer-unavailable' ? 3000 : 5000)});
+      peer.on('disconnected', () => {try{peer.reconnect()}catch{}});
+      await new Promise(r => {if(peer.open) r(); else {peer.on('open', r); setTimeout(r, 8000)}})}
+    if(!peer || !peer.open){msg('No connection. Retrying\u2026'); return retry(4000)}
+    if(conn){try{conn.close()}catch{}}
+    const c = peer.connect(PEER_PREFIX + code.toLowerCase(), {serialization: 'raw', reliable: true}); conn = c;
+    c.on('open', () => {if(conn !== c) return; w.hidden = true; msg('Connected to the iPad'); showPill()});
+    c.on('data', onData);
+    c.on('close', () => {if(conn !== c) return; conn = null; msg('The iPad disconnected. Waiting for it\u2026'); showPill(); retry(2000)});
+    setTimeout(() => {if(conn === c && !c.open){try{c.close()}catch{} conn = null; retry(0)}}, 8000);
+  }
+  const go = () => {const v = $('#vcode').value.trim().toUpperCase().replace(/[^A-Z0-9]/g, ''); if(v.length !== 6){msg('The code has 6 letters and numbers.'); return}
+    code = v; LS.set('viewCode', v); msg('Connecting\u2026'); connect()};
+  $('#vgo').onclick = go; $('#vcode').onkeydown = e => {if(e.key === 'Enter') go()};
+  $('#vchg').onclick = () => {clearTimeout(retryT); if(conn){const c = conn; conn = null; try{c.close()}catch{}} w.hidden = false; pill.hidden = true; $('#vcode').value = ''; $('#vcode').focus(); msg('')};
+  const toggleFs = () => {if(document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen().catch(() => {})};
+  $('#vfs').onclick = toggleFs; addEventListener('dblclick', toggleFs);
+  addEventListener('keydown', e => {if(e.target.id === 'vcode') return; e.stopImmediatePropagation(); if(w.hidden && (e.key === 'f' || e.key === 'F')) toggleFs()}, true);
+  addEventListener('mousemove', () => {if(w.hidden) showPill()});
+  resize();
+  if(code){$('#vcode').value = code; msg('Connecting\u2026'); connect()} else $('#vcode').focus();
+}
+
+/* ---------- boot ---------- */
+async function boot(){
+  if(VIEWER){startViewer(); return}
+  dock.dataset.edge = LS.get('edge', 'bottom');
+  if(!COLORS.includes(st.color) && !/^#[0-9a-f]{6}$/i.test(st.color)) st.color = '#1d1d1f';
+  if(!['move','pen','eraser','rect','ellipse','line','text'].includes(st.tool)) st.tool = 'pen';
+  resize(); updUI();
+  const ok = await idb.open(); if(!ok) setSync('This browser can\u2019t save boards on this device');
+  for(const m of await idb.all('meta:')) metas.set(m.id, m);
+  {const sn = await idb.get('settings:sections'); if(sn && Array.isArray(sn.names) && sn.names.length === SECS) secNames = sn}
+  shapes = (await idb.all('shape:')).map(x => (x.created ||= x.updated, x)).sort((a, b) => a.created - b.created);
+  updUI();
+  try{navigator.storage && navigator.storage.persist && navigator.storage.persist()}catch{}
+  if(ok) await Promise.race([loadLibrary(), sleep(4000)]).catch(() => {});
+  const r = recent(), last = r.find(m => m.id === LS.get('last')) || r[0];
+  if(last){const b = await idb.get('board:' + last.id); if(b) show(b); else await newBoard()} else await newBoard();
+  connectCloud();
+  if(LIVE_OK && LS.get('live', false)) liveStart();
+}
+boot();
+}
+</script>
+<script>if('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {})</script>
+</body>
+</html>

@@ -95,6 +95,27 @@ input[type=range]{width:100%;margin-top:12px;accent-color:var(--acc);height:28px
 .dashseg{width:100%}.dashseg button{flex:1;display:flex;align-items:center;justify-content:center;gap:6px}
 .mi{display:block;width:100%;text-align:left;border:0;background:var(--dock2);border-radius:10px;padding:12px;margin-top:6px;font-size:15px;min-height:44px}
 .mi.danger{color:var(--danger)}
+.livebox p{margin:0 0 10px;font-size:14px;line-height:1.4;color:var(--mute)}
+.livebox p b{color:#fff;font-weight:600;word-break:break-all}
+.livecode{font:700 34px/1 ui-monospace,Menlo,monospace;letter-spacing:.18em;text-align:center;padding:14px 0;margin:0 0 10px;background:var(--dock2);border-radius:12px;color:#fff}
+.livest{display:flex;align-items:center;gap:8px;font-size:14px;margin:0 0 4px}
+.livest i{width:9px;height:9px;border-radius:50%;background:#8d99ae;flex:none}.livest.ok i{background:#34c759}
+#moreBtn.live::after{content:"";position:absolute;top:7px;right:7px;width:8px;height:8px;border-radius:50%;background:#34c759}
+#moreBtn{position:relative}
+body.viewer #dock,body.viewer #peek,body.viewer #hint,body.viewer #selbar,body.viewer #pop,body.viewer #ta{display:none!important}
+body.viewer.idle,body.viewer.idle *{cursor:none}
+body.viewer #stage{pointer-events:none}
+#vwin{position:fixed;inset:0;z-index:50;display:grid;place-items:center;background:#f4f5f7}
+#vwin[hidden]{display:none}
+#vwin .card{background:#fff;border-radius:20px;padding:28px 28px 24px;width:min(420px,92vw);box-shadow:0 20px 60px rgba(0,0,0,.12);text-align:center;color:#14171c}
+#vwin h1{margin:0 0 6px;font-size:22px}#vwin p{margin:0 0 18px;color:#6b7280;font-size:15px;line-height:1.45}
+#vcode{width:100%;font:700 30px ui-monospace,Menlo,monospace;letter-spacing:.2em;text-align:center;text-transform:uppercase;padding:12px;border:1.5px solid #d6dae1;border-radius:12px;outline:none}
+#vcode:focus{border-color:#2f6bff}
+#vgo{margin-top:14px;width:100%;border:0;border-radius:12px;background:#2f6bff;color:#fff;font-size:16px;font-weight:600;padding:13px}
+#vmsg{margin-top:12px;min-height:20px;font-size:14px;color:#6b7280}
+#vpill{position:fixed;z-index:45;left:16px;bottom:16px;display:flex;gap:10px;align-items:center;background:rgba(28,31,36,.82);color:#fff;border-radius:999px;padding:8px 14px;font-size:13px;transition:opacity .3s}
+#vpill button{border:0;background:none;color:#9cc0ff;font-size:13px;padding:0}
+#vpill.fade{opacity:0;pointer-events:none}
 .mi.danger.arm{background:var(--danger);color:#fff}
 
 #shade{position:fixed;inset:0;z-index:40;background:rgba(12,15,20,.35);display:grid;place-items:center;padding:16px}
@@ -313,7 +334,7 @@ function renderLive(){
   } else $('#selbar').hidden = true;
 }
 let raf = 0;
-function tick(){if(raf) return; raf = requestAnimationFrame(() => {raf = 0; if(needBase){needBase = false; renderBase(); posTa()} if(needLive){needLive = false; renderLive()}})}
+function tick(){if(raf) return; raf = requestAnimationFrame(() => {raf = 0; if(needBase){needBase = false; renderBase(); posTa()} if(needLive){needLive = false; renderLive()} if(lv.conns.size) liveKick()})}
 function redraw(){needBase = needLive = true; tick()}
 function resize(){
   dpr = Math.min(window.devicePixelRatio || 1, 3); W = innerWidth; H = innerHeight;
@@ -465,7 +486,7 @@ function posTa(){if(!editing) return; const it = editing.it, z = view.z;
   ta.style.textAlign = 'left';
   ta.style.left = (it.x * z + view.x) + 'px'; ta.style.top = (it.y * z + view.y) + 'px'; ta.style.fontSize = (it.fs * z) + 'px'; sizeTa()}
 function sizeTa(){ta.style.width = '8px'; ta.style.height = '8px'; ta.style.width = (ta.scrollWidth + 4) + 'px'; ta.style.height = ta.scrollHeight + 'px'}
-ta.addEventListener('input', () => posTa());
+ta.addEventListener('input', () => {posTa(); if(lv.conns.size) liveKick()});
 ta.addEventListener('keydown', e => {if(e.key === 'Escape' || (e.key === 'Enter' && (e.metaKey || e.ctrlKey))){e.preventDefault(); endText(true)}});
 function endText(save){
   if(!editing) return; const {it, isNew, label} = editing; editing = null; ta.hidden = true; ta.blur(); hidden = new Set();
@@ -683,6 +704,7 @@ $('#moreBtn').onclick = () => {
   const bg = board.bg || 'plain';
   openPop($('#moreBtn'), `<div class="row"><span>Background</span><div class="seg">${[['plain', 'Plain'], ['dots', 'Dots'], ['grid', 'Grid']].map(([k, l]) => `<button data-bg="${k}" class="${bg === k ? 'on' : ''}">${l}</button>`).join('')}</div></div>
   <div class="row"><span>Toolbar</span>${edgeSeg()}</div>
+  ${LIVE_OK ? `<button class="mi" id="mLive">${lv.on ? (lv.conns.size ? 'Presenting on Mac' : 'Present on Mac: on') : 'Present on Mac'}</button>` : ''}
   <button class="mi" id="mExp">Export as image (PNG)</button>
   <button class="mi" id="mBak">Back up all boards</button>
   <button class="mi" id="mRes">Restore from backup</button>
@@ -692,6 +714,7 @@ $('#moreBtn').onclick = () => {
   bindEdges();
   pop.querySelectorAll('[data-bg]').forEach(b => b.onclick = () => {board.bg = b.dataset.bg; pop.querySelectorAll('[data-bg]').forEach(x => x.classList.toggle('on', x === b)); changed(); redraw()});
   $('#mExp').onclick = () => {closePop(); exportPng()};
+  if($('#mLive')) $('#mLive').onclick = () => openLive();
   $('#mBak').onclick = () => {closePop(); backup()};
   $('#mRes').onclick = () => {closePop(); $('#restoreFile').click()};
   $('#mFit').onclick = () => {fit(); closePop()};
@@ -1017,8 +1040,159 @@ async function connectCloud(){
   }catch(e){console.warn('account sync unavailable', e); cloud.ok = false}
 }
 
+
+/* ---------- present on a Mac: live link to a full-screen viewer page ---------- */
+const VIEWER = /[?&]viewer\b/.test(location.search) || /viewer\.html$/.test(location.pathname);
+const LIVE_OK = !window.claude && /^https?:$/.test(location.protocol);
+const PEER_PREFIX = 'ipadwb-';
+const lv = {on: false, peer: null, conns: new Set(), status: '', ok: false, retryT: 0, kickT: 0};
+function loadPeerLib(){
+  if(window.Peer) return Promise.resolve();
+  return new Promise((res, rej) => {const sc = document.createElement('script'); sc.src = 'peerjs.min.js'; sc.onload = res; sc.onerror = () => rej(new Error('peerjs')); document.head.append(sc)});
+}
+const peerOpts = () => Object.assign({debug: 0}, LS.get('peerServer', null) || {});
+// Messages are JSON text, split into pieces so large images get through.
+function lsend(c, obj){
+  if(!c || !c.open) return; const str = JSON.stringify(obj), N = 16000;
+  try{if(str.length <= N){c.send('1' + str); return}
+    const id = rid(), n = Math.ceil(str.length / N); for(let i = 0; i < n; i++) c.send('2' + id + ':' + i + ':' + n + ':' + str.slice(i * N, (i + 1) * N))}catch(e){console.warn(e)}
+}
+function lreader(){
+  const parts = new Map();
+  return d => {
+    if(typeof d !== 'string') return null;
+    if(d[0] === '1'){try{return JSON.parse(d.slice(1))}catch{return null}}
+    const m = /^2([^:]+):(\d+):(\d+):/.exec(d); if(!m) return null;
+    const [, id, i, n] = m; let a = parts.get(id); if(!a){a = {got: 0, s: []}; parts.set(id, a)}
+    if(a.s[+i] == null){a.s[+i] = d.slice(m[0].length); a.got++}
+    if(a.got < +n) return null; parts.delete(id); try{return JSON.parse(a.s.join(''))}catch{return null}
+  };
+}
+function liveCode(){
+  let c = LS.get('liveCode', null);
+  if(!c){const A = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; c = Array.from({length: 6}, () => A[Math.floor(Math.random() * A.length)]).join(''); LS.set('liveCode', c)}
+  return c;
+}
+const viewerUrl = () => new URL('viewer.html', location.href).href.replace(/^https?:\/\//, '');
+function liveStatus(m, ok){lv.status = m; lv.ok = !!ok; $('#moreBtn').classList.toggle('live', lv.on && lv.conns.size > 0);
+  const el = $('#lst'); if(el){el.classList.toggle('ok', lv.ok); el.querySelector('span').textContent = m}}
+function liveIdle(){liveStatus(lv.conns.size ? 'Mac connected' : 'Waiting for the Mac to connect', lv.conns.size > 0)}
+async function liveStart(){
+  lv.on = true; LS.set('live', true); liveStatus('Connecting\u2026');
+  try{await loadPeerLib()}catch{liveStatus('Couldn\u2019t start. Check the internet connection.'); clearTimeout(lv.retryT); lv.retryT = setTimeout(() => lv.on && liveStart(), 5000); return}
+  livePeer();
+}
+function livePeer(){
+  if(!lv.on) return; clearTimeout(lv.retryT);
+  if(lv.peer){try{lv.peer.destroy()}catch{}} lv.conns.clear();
+  let p; try{p = new Peer(PEER_PREFIX + liveCode().toLowerCase(), peerOpts())}catch(e){console.warn(e); liveStatus('This browser can\u2019t present live.'); return}
+  lv.peer = p;
+  p.on('open', liveIdle);
+  p.on('connection', c => {
+    c.on('open', () => {lv.conns.add(c); c.imgs = new Set(); c.items = null; liveIdle(); liveSend(c)});
+    const gone = () => {lv.conns.delete(c); if(lv.peer === p) liveIdle()};
+    c.on('close', gone); c.on('error', gone);
+  });
+  p.on('disconnected', () => {if(lv.on && lv.peer === p && !p.destroyed){liveStatus('Reconnecting\u2026'); setTimeout(() => {try{if(lv.peer === p && !p.destroyed) p.reconnect()}catch{}}, 1500)}});
+  p.on('error', e => {
+    if(!lv.on || lv.peer !== p) return; const t = e && e.type;
+    if(t === 'peer-unavailable') return;
+    if(t === 'browser-incompatible'){liveStatus('This browser can\u2019t present live.'); return}
+    liveStatus(t === 'network' || t === 'server-error' || t === 'socket-error' || t === 'socket-closed' ? 'No connection. Retrying\u2026' : 'Reconnecting\u2026');
+    clearTimeout(lv.retryT); lv.retryT = setTimeout(livePeer, t === 'unavailable-id' ? 6000 : 3000);
+  });
+}
+function liveStop(){
+  lv.on = false; LS.set('live', false); clearTimeout(lv.retryT);
+  if(lv.peer){try{lv.peer.destroy()}catch{}} lv.peer = null; lv.conns.clear(); liveStatus('Off');
+}
+function liveKick(){if(lv.kickT) return; lv.kickT = setTimeout(() => {lv.kickT = 0; for(const c of lv.conns) liveSend(c)}, 30)}
+function livePreview(){
+  if(editing){const t = ta.value.replace(/\s+$/, '');
+    if(editing.label) return {...editing.it, label: t || undefined};
+    return t ? {...editing.it, text: t} : null}
+  return action && action.preview ? action.preview : null;
+}
+function liveSend(c){
+  if(!board) return;
+  const msg = {t: 's', view: {x: view.x, y: view.y, z: view.z}, W, H, bg: board.bg || 'plain', hidden: [...hidden], pv: livePreview(), board: board.id};
+  if(editing && editing.label) msg.hidden.push(editing.it.id);
+  if(c.items !== items || c.upd !== board.updated || c.board !== board.id){
+    const all = msg.pv ? [...items, msg.pv] : items;
+    for(const it of all) if(it.t === 'i' && !c.imgs.has(it.s)){const sh = shapes.find(x => x.id === it.s); if(sh && sh.src.startsWith('data:')){lsend(c, {t: 'img', id: sh.id, src: sh.src}); c.imgs.add(sh.id)}}
+    msg.items = items; c.items = items; c.upd = board.updated; c.board = board.id;
+  } else if(msg.pv && msg.pv.t === 'i' && !c.imgs.has(msg.pv.s)){const sh = shapes.find(x => x.id === msg.pv.s); if(sh && sh.src.startsWith('data:')){lsend(c, {t: 'img', id: sh.id, src: sh.src}); c.imgs.add(sh.id)}}
+  lsend(c, msg);
+}
+function openLive(){
+  const html = `<div class="livebox"><h3>Present on Mac</h3>
+    ${lv.on ? `<p>On the Mac, open <b>${esc(viewerUrl())}</b> and enter this code. The Mac remembers it for next time.</p>
+    <div class="livecode">${esc(liveCode())}</div>
+    <div class="livest ${lv.ok ? 'ok' : ''}" id="lst"><i></i><span>${esc(lv.status)}</span></div>
+    <button class="mi" id="lOff">Stop presenting</button>`
+    : `<p>Show this board live in a full-screen window on your Mac, at the Mac\u2019s full width. Then share that window instead of mirroring the iPad.</p>
+    <button class="mi" id="lOn">Start presenting</button>`}</div>`;
+  pop.innerHTML = html; pop.hidden = false; popFor = 'live'; placePop($('#moreBtn'));
+  if($('#lOn')) $('#lOn').onclick = async () => {await liveStart(); openLive()};
+  if($('#lOff')) $('#lOff').onclick = () => {liveStop(); closePop(); toast('Stopped presenting.')};
+}
+document.addEventListener('visibilitychange', () => {
+  if(document.visibilityState === 'visible' && lv.on && (!lv.peer || lv.peer.destroyed || lv.peer.disconnected)) livePeer();
+});
+
+/* ---------- viewer page (runs on the Mac) ---------- */
+function startViewer(){
+  document.body.classList.add('viewer'); document.title = 'Whiteboard viewer';
+  board = {id: 'viewer', bg: 'plain'}; items = []; dock.hidden = true;
+  const w = document.createElement('div'); w.id = 'vwin';
+  w.innerHTML = `<div class="card"><h1>Whiteboard viewer</h1><p>On the iPad, open the More menu, tap <b>Present on Mac</b>, then type the code it shows.</p>
+    <input id="vcode" maxlength="6" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="Code from the iPad"><button id="vgo">Connect</button><div id="vmsg"></div></div>`;
+  const pill = document.createElement('div'); pill.id = 'vpill'; pill.hidden = true;
+  pill.innerHTML = '<span id="vps"></span><button id="vfs">Full screen</button><button id="vchg">Change code</button>';
+  document.body.append(w, pill);
+  let peer = null, conn = null, code = LS.get('viewCode', ''), retryT = 0, host = null, idleT = 0;
+  const msg = m => {$('#vmsg').textContent = m; $('#vps').textContent = m};
+  const fit = () => {if(!host) return; const k = Math.min(W / host.W, H / host.H); view.z = host.view.z * k;
+    const cx = (host.W / 2 - host.view.x) / host.view.z, cy = (host.H / 2 - host.view.y) / host.view.z;
+    view.x = W / 2 - cx * view.z; view.y = H / 2 - cy * view.z; redraw()};
+  addEventListener('resize', fit);
+  const rd = lreader();
+  const onData = d => {const m = rd(d); if(!m) return;
+    if(m.t === 'img'){if(!shapes.some(x => x.id === m.id) && typeof m.src === 'string' && m.src.startsWith('data:image/')) shapes.push({id: m.id, src: m.src}); return}
+    if(m.t === 's'){host = m; if(m.items) items = m.items; board.bg = m.bg; hidden = new Set(m.hidden || []); action = m.pv ? {preview: m.pv} : null; fit()}};
+  const retry = (ms = 3000) => {clearTimeout(retryT); retryT = setTimeout(connect, ms)};
+  const showPill = () => {pill.hidden = false; pill.classList.remove('fade'); document.body.classList.remove('idle'); clearTimeout(idleT);
+    idleT = setTimeout(() => {if(conn && conn.open){pill.classList.add('fade'); document.body.classList.add('idle')}}, 2500)};
+  async function connect(){
+    clearTimeout(retryT); if(!code) return;
+    try{await loadPeerLib()}catch{msg('Couldn\u2019t load. Check the internet connection.'); return retry(5000)}
+    if(!peer || peer.destroyed){peer = new Peer(peerOpts());
+      peer.on('error', e => {const t = e && e.type; msg(t === 'peer-unavailable' ? 'Waiting for the iPad. Tap Present on Mac there.' : 'No connection. Retrying\u2026'); if(t !== 'peer-unavailable'){try{peer.destroy()}catch{} peer = null} retry(t === 'peer-unavailable' ? 3000 : 5000)});
+      peer.on('disconnected', () => {try{peer.reconnect()}catch{}});
+      await new Promise(r => {if(peer.open) r(); else {peer.on('open', r); setTimeout(r, 8000)}})}
+    if(!peer || !peer.open){msg('No connection. Retrying\u2026'); return retry(4000)}
+    if(conn){try{conn.close()}catch{}}
+    const c = peer.connect(PEER_PREFIX + code.toLowerCase(), {serialization: 'raw', reliable: true}); conn = c;
+    c.on('open', () => {if(conn !== c) return; w.hidden = true; msg('Connected to the iPad'); showPill()});
+    c.on('data', onData);
+    c.on('close', () => {if(conn !== c) return; conn = null; msg('The iPad disconnected. Waiting for it\u2026'); showPill(); retry(2000)});
+    setTimeout(() => {if(conn === c && !c.open){try{c.close()}catch{} conn = null; retry(0)}}, 8000);
+  }
+  const go = () => {const v = $('#vcode').value.trim().toUpperCase().replace(/[^A-Z0-9]/g, ''); if(v.length !== 6){msg('The code has 6 letters and numbers.'); return}
+    code = v; LS.set('viewCode', v); msg('Connecting\u2026'); connect()};
+  $('#vgo').onclick = go; $('#vcode').onkeydown = e => {if(e.key === 'Enter') go()};
+  $('#vchg').onclick = () => {clearTimeout(retryT); if(conn){const c = conn; conn = null; try{c.close()}catch{}} w.hidden = false; pill.hidden = true; $('#vcode').value = ''; $('#vcode').focus(); msg('')};
+  const toggleFs = () => {if(document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen().catch(() => {})};
+  $('#vfs').onclick = toggleFs; addEventListener('dblclick', toggleFs);
+  addEventListener('keydown', e => {if(e.target.id === 'vcode') return; e.stopImmediatePropagation(); if(w.hidden && (e.key === 'f' || e.key === 'F')) toggleFs()}, true);
+  addEventListener('mousemove', () => {if(w.hidden) showPill()});
+  resize();
+  if(code){$('#vcode').value = code; msg('Connecting\u2026'); connect()} else $('#vcode').focus();
+}
+
 /* ---------- boot ---------- */
 async function boot(){
+  if(VIEWER){startViewer(); return}
   dock.dataset.edge = LS.get('edge', 'bottom');
   if(!COLORS.includes(st.color) && !/^#[0-9a-f]{6}$/i.test(st.color)) st.color = '#1d1d1f';
   if(!['move','pen','eraser','rect','ellipse','line','text'].includes(st.tool)) st.tool = 'pen';
@@ -1033,6 +1207,7 @@ async function boot(){
   const r = recent(), last = r.find(m => m.id === LS.get('last')) || r[0];
   if(last){const b = await idb.get('board:' + last.id); if(b) show(b); else await newBoard()} else await newBoard();
   connectCloud();
+  if(LIVE_OK && LS.get('live', false)) liveStart();
 }
 boot();
 }
