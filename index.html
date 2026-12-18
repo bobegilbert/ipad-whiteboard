@@ -312,13 +312,13 @@ function getImg(id){
   const s = shapes.find(s => s.id === id); if(!s) return null;
   im = new Image(); im.onload = () => {needBase = true; needLive = true; tick(); renderStampBtn()}; im.src = s.src; imgs.set(id, im); return im;
 }
-function drawItem(c, it){
+function drawItem(c, it, noArrow){
   c.strokeStyle = c.fillStyle = it.c || '#000'; c.lineCap = 'round'; c.lineJoin = 'round';
   {const lw = it.t === 'r' || it.t === 'e' ? it.sw : it.w; c.setLineDash(it.d ? [lw * 2 + 6, lw * 1.5 + 6] : [])}
   if(it.t === 'p'){c.lineWidth = it.w; const p = it.pts;
     if(p.length === 2){c.beginPath(); c.arc(p[0], p[1], it.w / 2, 0, 7); c.fill(); return}
-    strokePath(c, p); c.stroke(); return}
-  if(it.t === 'l'){c.lineWidth = it.w; c.beginPath(); c.moveTo(it.x1, it.y1); c.lineTo(it.x2, it.y2); c.stroke(); return}
+    strokePath(c, p); c.stroke(); if(it.ar && !noArrow) arrowHeads(c, it); return}
+  if(it.t === 'l'){c.lineWidth = it.w; c.beginPath(); c.moveTo(it.x1, it.y1); c.lineTo(it.x2, it.y2); c.stroke(); if(it.ar && !noArrow) arrowHeads(c, it); return}
   if(it.t === 'r'){c.lineWidth = it.sw; c.beginPath(); c.roundRect ? c.roundRect(it.x, it.y, it.w, it.h, Math.min(4, it.w / 4, it.h / 4)) : c.rect(it.x, it.y, it.w, it.h); c.stroke(); return}
   if(it.t === 'e'){c.lineWidth = it.sw; c.beginPath(); c.ellipse(it.x + it.w / 2, it.y + it.h / 2, Math.max(.5, it.w / 2), Math.max(.5, it.h / 2), 0, 0, 7); c.stroke(); return}
   if(it.t === 't'){c.font = fontOf(it); c.textBaseline = 'top'; it.text.split('\n').forEach((l, i) => c.fillText(l, it.x, it.y + i * it.fs * 1.25 + it.fs * .125)); return}
@@ -340,12 +340,34 @@ function drawItems(c, list, skip){
   if(lineLayer.width !== cv.width || lineLayer.height !== cv.height){lineLayer.width = cv.width; lineLayer.height = cv.height}
   const L = lineLayer.getContext('2d'), m = c.getTransform(); if(!L){for(const it of under) drawItem(c, it); for(const it of rest) drawItem(c, it); return}
   L.setTransform(1, 0, 0, 1, 0, 0); L.clearRect(0, 0, cv.width, cv.height); L.setTransform(m);
-  for(const it of under) drawItem(L, it);
+  for(const it of under) drawItem(L, it, true);
   L.globalCompositeOperation = 'destination-out'; L.setLineDash([]); L.fillStyle = '#000';
   for(const it of cover){const b = bbox(it), p = 4; L.fillRect(b.x - p, b.y - p, b.w + 2 * p, b.h + 2 * p)}
   L.globalCompositeOperation = 'source-over';
+  {const boxes = cover.map(i => {const b = bbox(i), p = 4; return {x: b.x - p, y: b.y - p, w: b.w + 2 * p, h: b.h + 2 * p}}); for(const it of under) if(it.ar) arrowHeads(L, it, boxes)}
   c.save(); c.setTransform(1, 0, 0, 1, 0, 0); c.setLineDash([]); c.drawImage(lineLayer, 0, 0); c.restore();
   for(const it of rest) drawItem(c, it);
+}
+// Arrowheads for a drawn line (ar: 1 at the end, 2 at both ends). Where the line runs under an object,
+// the tip is pulled back to where the line meets the object, so the arrow points at it instead of hiding behind it.
+function arrowHeads(c, it, boxes){
+  const P = it.t === 'l' ? [it.x1, it.y1, it.x2, it.y2] : it.pts; if(!P || P.length < 4) return;
+  const inside = (x, y) => boxes && boxes.some(b => x > b.x && x < b.x + b.w && y > b.y && y < b.y + b.h);
+  const s = Math.max(18, it.w * 4.5);
+  const head = rev => {const n = P.length / 2, pt = i => rev ? [P[(n - 1 - i) * 2], P[(n - 1 - i) * 2 + 1]] : [P[i * 2], P[i * 2 + 1]];
+    // walk from the end until the path leaves any object it ends inside
+    let tx, ty; {const [ex, ey] = pt(n - 1); tx = ex; ty = ey}
+    if(inside(tx, ty)){let found = false;
+      for(let i = n - 1; i > 0 && !found; i--){const [ax, ay] = pt(i - 1), [bx, by] = pt(i);
+        for(let k = 1; k <= 12; k++){const f = k / 12, x = bx + (ax - bx) * f, y = by + (ay - by) * f; if(!inside(x, y)){tx = x; ty = y; found = true; break}}}
+      if(!found) return}
+    // direction: from a point about 3 heads back along the path
+    let bx = tx, by = ty, d = 0; for(let i = n - 2; i >= 0; i--){const [x, y] = pt(i); d = Math.hypot(x - tx, y - ty); bx = x; by = y; if(d >= s * 1.5 && !inside(x, y)) break}
+    if(Math.hypot(tx - bx, ty - by) < 1e-3) return;
+    const a = Math.atan2(ty - by, tx - bx);
+    c.save(); c.setLineDash([]); c.fillStyle = it.c || '#000'; c.beginPath(); c.moveTo(tx, ty);
+    c.lineTo(tx - s * Math.cos(a - .5), ty - s * Math.sin(a - .5)); c.lineTo(tx - s * Math.cos(a + .5), ty - s * Math.sin(a + .5)); c.closePath(); c.fill(); c.restore()};
+  head(false); if(it.ar === 2) head(true);
 }
 function drawBg(c, bg){
   if(!bg || bg === 'plain') return;
@@ -529,11 +551,11 @@ for(const ev of ['gesturestart', 'gesturechange']) document.addEventListener(ev,
 function startAction(e){
   const w = toW(e.clientX, e.clientY), tool = st.tool, tol = 8 / view.z;
   const a = {type: tool, id: e.pointerId, sx: e.clientX, sy: e.clientY, w0: w};
-  if(tool === 'pen'){a.preview = {t: 'p', c: st.color, w: st.size, ...(st.dash ? {d: 1} : {}), pts: [r1(w.x), r1(w.y)]}; a.last = {x: e.clientX, y: e.clientY}}
+  if(tool === 'pen'){a.preview = {t: 'p', c: st.color, w: st.size, ...(st.dash ? {d: 1} : {}), ...(st.arrow ? {ar: st.arrow} : {}), pts: [r1(w.x), r1(w.y)]}; a.last = {x: e.clientX, y: e.clientY}}
   else if(tool === 'eraser'){a.gone = new Set(); a.cur = {sx: e.clientX, sy: e.clientY}; eraseAt(a, w)}
   else if(tool === 'rect' || tool === 'ellipse'){a.preview = {t: tool[0], c: st.color, sw: st.size, ...(st.dash ? {d: 1} : {}), x: w.x, y: w.y, w: 0, h: 0}}
   else if(tool === 'text'){}
-  else if(tool === 'line'){a.preview = {t: 'l', c: st.color, w: st.size, ...(st.dash ? {d: 1} : {}), x1: w.x, y1: w.y, x2: w.x, y2: w.y}}
+  else if(tool === 'line'){a.preview = {t: 'l', c: st.color, w: st.size, ...(st.dash ? {d: 1} : {}), ...(st.arrow ? {ar: st.arrow} : {}), x1: w.x, y1: w.y, x2: w.x, y2: w.y}}
   else if(tool === 'stamp'){if(!st.stamp || !shapes.find(s => s.id === st.stamp && !s.hidden)){openStamps(); return}
     const s = shapes.find(s => s.id === st.stamp); a.ratio = s.h / s.w; a.preview = {t: 'i', s: s.id, x: w.x, y: w.y, w: 0, h: 0, ...(s.trim ? {tr: 1} : {})}}
   else if(tool === 'move'){
@@ -711,7 +733,7 @@ function openStyle(anchor, key, o){
   <label class="cust">Custom <input type="color" id="cc" value="${COLORS.includes(st.color) ? '#ff6b6b' : st.color}"></label>`);
   if(o.size) h.push(`<h3${h.length ? ' style="margin-top:14px"' : ''}>Line weight</h3><div class="sizes">${SIZES.map(s => `<button data-s="${s}" class="${s === st.size ? 'on' : ''}" aria-label="${s} pixels"><span style="width:${Math.max(3, s)}px;height:${Math.max(3, s)}px"></span></button>`).join('')}</div>
   <input type="range" id="sr" min="1" max="40" value="${st.size}" aria-label="Line weight">`);
-  if(o.dash) h.push(`<h3 style="margin-top:10px">Line style</h3><div class="seg dashseg"><button data-dash="0" class="${st.dash ? '' : 'on'}"><svg viewBox="0 0 40 12" style="width:40px;height:12px"><path d="M3 6h34"/></svg> Solid</button><button data-dash="1" class="${st.dash ? 'on' : ''}"><svg viewBox="0 0 40 12" style="width:40px;height:12px"><path d="M3 6h34" stroke-dasharray="7 5"/></svg> Dashed</button></div>`);
+  if(o.dash) h.push(`<h3 style="margin-top:10px">Line style</h3><div class="seg dashseg"><button data-dash="0" class="${st.dash ? '' : 'on'}"><svg viewBox="0 0 40 12" style="width:40px;height:12px"><path d="M3 6h34"/></svg> Solid</button><button data-dash="1" class="${st.dash ? 'on' : ''}"><svg viewBox="0 0 40 12" style="width:40px;height:12px"><path d="M3 6h34" stroke-dasharray="7 5"/></svg> Dashed</button></div>`, `<h3 style="margin-top:10px">Arrows</h3><div class="seg dashseg"><button data-ar="0" class="${(st.arrow || 0) === 0 ? 'on' : ''}"><svg viewBox="0 0 40 12" style="width:40px;height:12px"><path d="M3 6h34"/></svg> None</button><button data-ar="1" class="${(st.arrow || 0) === 1 ? 'on' : ''}"><svg viewBox="0 0 40 12" style="width:40px;height:12px"><path d="M3 6h30"/><path d="M29 2l7 4-7 4z" fill="currentColor"/></svg> End</button><button data-ar="2" class="${(st.arrow || 0) === 2 ? 'on' : ''}"><svg viewBox="0 0 40 12" style="width:40px;height:12px"><path d="M8 6h24"/><path d="M29 2l7 4-7 4z" fill="currentColor"/><path d="M11 2l-7 4 7 4z" fill="currentColor"/></svg> Both</button></div>`);
   openPop(anchor, h.join(''), key); if(pop.hidden) return;
   const single = !o.size && !o.dash;
   pop.querySelectorAll('[data-c]').forEach(b => b.onclick = () => {st.color = b.dataset.c; afterColor(); if(single) closePop(); else pop.querySelectorAll('[data-c]').forEach(x => x.classList.toggle('on', x === b))});
@@ -721,6 +743,10 @@ function openStyle(anchor, key, o){
     if(ids.size) commit(items.map(s => {if(!ids.has(s.id)) return s; const n = {...s}; if(s.t === 't'){n.fs = fsFor(v); const m = measure(s.text, n.fs, s); n.w = r1(m.w); n.h = r1(m.h)} else if(s.t === 'r' || s.t === 'e') n.sw = v; else n.w = v; return n}))};
   pop.querySelectorAll('[data-s]').forEach(b => b.onclick = () => set(+b.dataset.s));
   const sr = $('#sr'); if(sr) sr.oninput = e => set(+e.target.value);
+  pop.querySelectorAll('[data-ar]').forEach(b => b.onclick = () => {st.arrow = +b.dataset.ar; LS.set('tool', st);
+    pop.querySelectorAll('[data-ar]').forEach(x => x.classList.toggle('on', x === b));
+    const ids = new Set(selItems().filter(s => s.t === 'p' || s.t === 'l').map(s => s.id));
+    if(ids.size) commit(items.map(s => {if(!ids.has(s.id)) return s; const n = {...s}; if(st.arrow) n.ar = st.arrow; else delete n.ar; return n}))});
   pop.querySelectorAll('[data-dash]').forEach(b => b.onclick = () => {st.dash = b.dataset.dash === '1'; LS.set('tool', st);
     pop.querySelectorAll('[data-dash]').forEach(x => x.classList.toggle('on', x === b));
     const ids = new Set(selItems().filter(s => 'prel'.includes(s.t)).map(s => s.id));
@@ -1200,7 +1226,7 @@ const cloud = {
 };
 let syncMsg = 'Saved on this device';
 // Where boards are kept matters on iPad: the Home Screen app and a Safari tab each have their own, separate boards.
-const APPV = 'v25';
+const APPV = 'v26';
 const WHERE = window.claude ? '' : (matchMedia('(display-mode: standalone)').matches || navigator.standalone) ? 'Home Screen app' : 'Safari tab (its boards are separate from the Home Screen app)';
 function setSync(m){syncMsg = m; const el = $('#sync'); if(el) el.textContent = m + (WHERE ? ' \u00b7 ' + metas.size + ' board' + (metas.size === 1 ? '' : 's') + ' \u00b7 ' + WHERE + ' \u00b7 ' + APPV : '')}
 
