@@ -450,17 +450,6 @@ function arrange(n, line, ax){
   return line.map(o => {const np = r1(pos.get(o).p), nq = r1(cross); if(o === n) return {...n, [P]: np, [Q]: nq};
     return np === o[P] && nq === o[Q] ? null : {...o, [P]: np, [Q]: nq}}).filter(Boolean);
 }
-// After resizing an icon by hand on a grid board, the other icons in its row take the same height and keep their spacing.
-function resizeRow(n){
-  const row = lineOf(n, 'x').list.filter(o => o.t === 'i'); if(row.length < 2) return [];
-  const orig = new Map(items.map(i => [i.id, i])), sorted = [...row].sort((a, b) => a.x - b.x), idx = sorted.indexOf(n);
-  const gapOf = (a, b) => {const A = orig.get(a.id) || a, Bb = orig.get(b.id) || b; return Math.max(8, Bb.x - (A.x + A.w))};
-  const fit = o => {if(o === n) return n; const k = n.h / o.h; return {...o, w: r1(o.w * k), h: n.h, y: n.y}};
-  const res = new Map([[n.id, n]]);
-  for(let i = idx + 1; i < sorted.length; i++){const pv = res.get(sorted[i - 1].id), m = fit(sorted[i]); m.x = r1(pv.x + pv.w + gapOf(sorted[i - 1], sorted[i])); res.set(m.id, m)}
-  for(let i = idx - 1; i >= 0; i--){const nx = res.get(sorted[i + 1].id), m = fit(sorted[i]); m.x = r1(nx.x - gapOf(sorted[i], sorted[i + 1]) - m.w); res.set(m.id, m)}
-  res.delete(n.id); return [...res.values()];
-}
 function matchSize(n){
   let best = null, bd = Infinity;
   for(const o of items){if(o.t !== 'i' || o.id === n.id) continue;
@@ -592,9 +581,8 @@ function endAction(e){
     if(tap) clearSel(); else setSel(items.filter(i => overlaps(bbox(i), r)).map(i => i.id)); redraw()}
   else if(a.mode === 'drag' || a.mode === 'resize'){hidden = new Set();
     if(tap && a.mode === 'drag'){redraw(); if(a.wasSel && a.orig.t === 't') startText(null, a.orig); else if(a.wasSel && a.orig.t === 'i') startLabel(a.orig); return}
-    let n = a.preview; if(n.t === 'i'){if(a.mode === 'resize') n = {...n, rs: 1}; else n = matchSize(n)}
+    let n = a.preview; if(n.t === 'i'){if(a.mode === 'resize') n = {...n, rs: 1}; else if(!n.rs) n = matchSize(n)}   // auto-match only until the icon is resized by hand
     const ch = new Map([[n.id, n]]); if(a.mode === 'drag' && snapOn() && alignable(n)) for(const x of snapAlign(n)) ch.set(x.id, x);
-    if(a.mode === 'resize' && n.t === 'i' && snapOn()) for(const x of resizeRow(n)) ch.set(x.id, x);
     commit(items.map(i => ch.get(i.id) || i))}
   else redraw();
 }
