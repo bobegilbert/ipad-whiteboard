@@ -151,6 +151,7 @@ body.viewer #stage{pointer-events:none}
 #selbar[hidden]{display:none}
 #selbar button{border:0;background:none;color:#fff;padding:8px 12px;border-radius:8px;font-size:14px;min-height:38px}
 #selbar button:hover{background:var(--dock2)}
+.tile.insb{box-shadow:-5px 0 0 -1px var(--acc)}.tile.insa{box-shadow:5px 0 0 -1px var(--acc)}
 #selN{color:#aab2bf;font-size:13px;align-self:center;padding:0 6px 0 8px}#selN:empty{display:none}
 .b.multi::after{content:"";position:absolute;right:5px;bottom:5px;width:8px;height:8px;border:1.5px dashed currentColor;border-radius:2px}
 #toast{position:fixed;z-index:50;left:50%;top:calc(16px + env(safe-area-inset-top));transform:translate(-50%,-140%);opacity:0;visibility:hidden;background:#14171c;color:#fff;padding:10px 16px;border-radius:12px;font-size:14px;max-width:min(520px,calc(100vw - 32px));text-align:center;transition:transform .25s;pointer-events:none}
@@ -757,7 +758,7 @@ function openStamps(force){
     <div class="cell"><button class="tile add" data-add="${i}" aria-label="Import PNG into ${esc(secNames.names[i])}" title="Import PNG"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button></div></div></section>`).join('');
   const html = `<div class="phead"><h3>Custom shapes</h3><button class="link" id="sEdit">${stampEdit ? 'Done' : 'Edit'}</button></div>
   ${list.length || stampEdit ? '' : '<p class="empty">Tap + in a section to import PNG files. Then tap a shape to add it to the board.</p>'}
-  ${stampEdit ? '<p class="hint2">Rename sections above each row. Tap a shape to label it, move it or remove it. You can also drag shapes between sections.</p>' : ''}
+  ${stampEdit ? '<p class="hint2">Rename sections above each row. Tap a shape to label it, move it or remove it. Drag shapes to reorder them or move them to another section.</p>' : ''}
   ${stampEdit && !window.claude && list.length ? '<button class="link" id="sLib" style="margin:0 0 10px">Save shapes as app library</button>' : ''}
   ${sections}
   ${stampEdit && es ? `<div class="led"><input id="sLbl" maxlength="60" placeholder="Label for this shape" aria-label="Label for this shape" value="${esc(es.label || '')}"><button class="link" id="sRm">Remove shape</button></div>
@@ -788,22 +789,33 @@ function openStamps(force){
 let dragEnded = false;
 function tileDrag(e, t){
   if(e.button > 0) return;
-  const id = t.dataset.id, sx = e.clientX, sy = e.clientY; let ghost = null, target = null;
+  const id = t.dataset.id, sx = e.clientX, sy = e.clientY; let ghost = null, target = null, over = null, after = false;
   try{t.setPointerCapture(e.pointerId)}catch{}
   const secAt = (x, y) => {const el = document.elementFromPoint(x, y); return el && el.closest('.psec')};
   const move = ev => {
     if(!ghost){if(Math.hypot(ev.clientX - sx, ev.clientY - sy) < 8) return;
       ghost = t.cloneNode(true); ghost.className = 'tile ghost'; document.body.append(ghost)}
     ghost.style.left = (ev.clientX - 22) + 'px'; ghost.style.top = (ev.clientY - 22) + 'px';
-    ghost.hidden = true; target = secAt(ev.clientX, ev.clientY); ghost.hidden = false;
-    pop.querySelectorAll('.psec').forEach(s => s.classList.toggle('drop', s === target));
+    ghost.hidden = true; target = secAt(ev.clientX, ev.clientY);
+    const el = document.elementFromPoint(ev.clientX, ev.clientY), ot = el && el.closest('.tile[data-id]'); ghost.hidden = false;
+    over = ot && ot !== t && target && target.contains(ot) ? ot : null;
+    if(over){const r = over.getBoundingClientRect(); after = ev.clientX > r.left + r.width / 2}
+    pop.querySelectorAll('.psec').forEach(s => s.classList.toggle('drop', s === target && !over));
+    pop.querySelectorAll('.tile[data-id]').forEach(x => {x.classList.toggle('insb', x === over && !after); x.classList.toggle('insa', x === over && after)});
   };
   const end = () => {
     t.removeEventListener('pointermove', move); t.removeEventListener('pointerup', end); t.removeEventListener('pointercancel', end);
     if(!ghost) return; ghost.remove(); dragEnded = true; setTimeout(() => dragEnded = false, 50);
-    pop.querySelectorAll('.psec').forEach(s => s.classList.remove('drop'));
-    const x = shapes.find(s => s.id === id);
-    if(x && target && +target.dataset.sec !== secOf(x)){saveLbl(); saveSecNames(); x.sec = +target.dataset.sec; x.updated = Date.now(); store.putShape(x); openStamps(true)}
+    pop.querySelectorAll('.psec').forEach(s => s.classList.remove('drop')); pop.querySelectorAll('.insa,.insb').forEach(x => x.classList.remove('insa', 'insb'));
+    const x = shapes.find(s => s.id === id); if(!x || !target) return;
+    // Drop onto a section: before or after the tile under the finger, or at the end of the section.
+    const sec = +target.dataset.sec, list = shapes.filter(s => !s.hidden && secOf(s) === sec && s.id !== id);
+    let idx = list.length; if(over){const i = list.findIndex(s => s.id === over.dataset.id); if(i >= 0) idx = i + (after ? 1 : 0)}
+    const prev = list[idx - 1], next = list[idx];
+    const oldList = shapes.filter(s => !s.hidden && secOf(s) === secOf(x)), oi = oldList.indexOf(x);
+    if(sec === secOf(x) && oldList[oi - 1] === prev && oldList[oi + 1] === next) return;
+    x.created = prev && next ? (prev.created + next.created) / 2 : prev ? prev.created + 1000 : next ? next.created - 1000 : x.created;
+    saveLbl(); saveSecNames(); x.sec = sec; x.updated = Date.now(); shapes.sort((a, b) => a.created - b.created); store.putShape(x); openStamps(true)
   };
   t.addEventListener('pointermove', move); t.addEventListener('pointerup', end); t.addEventListener('pointercancel', end);
 }
@@ -967,7 +979,7 @@ async function mergeData(data, seen){
     if(!x || typeof x.id !== 'string' || typeof x.src !== 'string' || !x.src.startsWith('data:image/')) continue;
     const have = shapes.find(s => s.id === x.id);
     if(seen){if(have || seen.has(x.id)){seen.add(x.id); continue} seen.add(x.id)}
-    if(have){if((+x.updated || 0) > (have.updated || 0)){have.label = String(x.label || ''); have.sec = [0, 1, 2].includes(x.sec) ? x.sec : 0; have.hidden = !!x.hidden; have.updated = +x.updated; await store.putShape(have); ns++} continue}
+    if(have){if((+x.updated || 0) > (have.updated || 0)){have.label = String(x.label || ''); if(+x.created) have.created = +x.created; have.sec = [0, 1, 2].includes(x.sec) ? x.sec : 0; have.hidden = !!x.hidden; have.updated = +x.updated; await store.putShape(have); ns++} continue}
     const s = {id: x.id, name: String(x.name || ''), label: String(x.label || ''), sec: [0, 1, 2].includes(x.sec) ? x.sec : 0, w: +x.w || 100, h: +x.h || 100, src: x.src, hidden: !!x.hidden, created: +x.created || Date.now(), updated: +x.updated || Date.now()};
     shapes.push(s); await store.putShape(s); ns++;
   }
@@ -1203,7 +1215,7 @@ async function connectCloud(){
     const byId = new Map(shapes.map(s => [s.id, s]));
     for(const c of cs){const l = byId.get(c.id);
       if(!l){const s = {id: c.id, name: c.name, label: c.label || '', sec: c.sec || 0, created: c.created || c.updated, w: c.w, h: c.h, asset: c.asset, src: c.asset ? '/_blob/' + c.asset : (c.src || ''), hidden: c.hidden, updated: c.updated, synced: true}; if(s.src){shapes.push(s); idb.set('shape:' + s.id, s)}}
-      else if(c.updated > l.updated){l.hidden = c.hidden; l.name = c.name; l.label = c.label || ''; l.sec = c.sec || 0; l.updated = c.updated; idb.set('shape:' + l.id, l)}}
+      else if(c.updated > l.updated){l.hidden = c.hidden; if(c.created) l.created = c.created; l.name = c.name; l.label = c.label || ''; l.sec = c.sec || 0; l.updated = c.updated; idb.set('shape:' + l.id, l)}}
     shapes.sort((a, b) => a.created - b.created);
     try{const sd = await cloud.db.doc('data/users/' + uid + '/settings').get(); const d = sd.exists ? sd.data() : null;
       if(d && Array.isArray(d.sections) && (d.sectionsUpdated || 0) > secNames.updated){secNames = {names: d.sections.slice(0, SECS).map(String), updated: d.sectionsUpdated}; while(secNames.names.length < SECS) secNames.names.push('Section ' + (secNames.names.length + 1)); idb.set('settings:sections', secNames)}
