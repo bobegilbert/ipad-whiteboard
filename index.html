@@ -71,13 +71,15 @@ input[type=range]{width:100%;margin-top:12px;accent-color:var(--acc);height:28px
 .led{display:flex;gap:8px;align-items:center;margin-top:12px;padding-top:12px;border-top:1px solid var(--line)}
 .led input{flex:1;font:inherit;font-size:16px;padding:8px 10px;border-radius:9px;border:1px solid var(--line);background:var(--dock2);color:var(--ink);min-width:0;-webkit-user-select:text;user-select:text}
 .led .link{color:var(--danger)}
-.psec{margin-top:10px}.psec:first-of-type{margin-top:0}
+.psec{margin-top:10px;border-radius:10px}.psec.drop{outline:2px dashed var(--acc);outline-offset:4px;background:rgba(47,107,255,.12)}
+.tile[data-id]{touch-action:none}
+.tile.ghost{position:fixed;z-index:70;pointer-events:none;opacity:.9;box-shadow:0 8px 24px rgba(0,0,0,.4);transform:scale(1.1)}.psec:first-of-type{margin-top:0}
 .psec h4{margin:0 0 6px;font-size:13px;font-weight:600;color:var(--ink)}
 .secname{display:block;width:100%;font:inherit;font-size:16px;font-weight:600;padding:6px 8px;margin:0 0 6px;border-radius:8px;border:1px solid var(--line);background:var(--dock2);color:var(--ink);-webkit-user-select:text;user-select:text}
 #sMove button{padding:8px;font-size:13px;max-width:110px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .hint2{font-size:13px;color:var(--mute);margin:-4px 0 10px}
 .tile{width:44px;height:44px;border-radius:9px;border:0;background:#fff;display:grid;place-items:center;padding:5px;position:relative}
-.tile img{position:absolute;inset:5px;width:calc(100% - 10px);height:calc(100% - 10px);object-fit:contain}
+.tile img{-webkit-user-drag:none;pointer-events:none;position:absolute;inset:5px;width:calc(100% - 10px);height:calc(100% - 10px);object-fit:contain}
 .tile.on{box-shadow:0 0 0 2px var(--acc)}
 .tile.add{background:var(--dock2);color:var(--ink)}
 .tile .x{position:absolute;top:-5px;right:-5px;width:18px;height:18px;border-radius:50%;background:var(--danger);color:#fff;display:grid;place-items:center;font-size:13px;line-height:1}
@@ -558,14 +560,14 @@ function openStamps(force){
   const anchor = $('#stampBtn'), list = shapes.filter(s => !s.hidden);
   if(editId && !list.some(s => s.id === editId)) editId = null;
   const es = editId && list.find(s => s.id === editId);
-  const tile = s => `<div class="cell"><button class="tile ${stampEdit && s.id === editId ? 'on' : ''}" data-id="${esc(s.id)}" aria-label="${esc(s.label || s.name)}" title="${esc(s.label || s.name)}"><img alt="" src="${esc(s.src)}"></button><span class="cap">${esc(s.label || '')}</span></div>`;
-  const sections = [0, 1, 2].map(i => `<section class="psec">
+  const tile = s => `<div class="cell"><button draggable="false" class="tile ${stampEdit && s.id === editId ? 'on' : ''}" data-id="${esc(s.id)}" aria-label="${esc(s.label || s.name)}" title="${esc(s.label || s.name)}"><img alt="" draggable="false" src="${esc(s.src)}"></button><span class="cap">${esc(s.label || '')}</span></div>`;
+  const sections = [0, 1, 2].map(i => `<section class="psec" data-sec="${i}">
     ${stampEdit ? `<input class="secname" data-sec="${i}" maxlength="40" aria-label="Name of section ${i + 1}" value="${esc(secNames.names[i])}">` : `<h4>${esc(secNames.names[i])}</h4>`}
     <div class="grid">${list.filter(s => secOf(s) === i).map(tile).join('')}
     <div class="cell"><button class="tile add" data-add="${i}" aria-label="Import PNG into ${esc(secNames.names[i])}" title="Import PNG"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button></div></div></section>`).join('');
   const html = `<div class="phead"><h3>Custom shapes</h3><button class="link" id="sEdit">${stampEdit ? 'Done' : 'Edit'}</button></div>
   ${list.length || stampEdit ? '' : '<p class="empty">Tap + in a section to import PNG files. Then tap a shape to add it to the board.</p>'}
-  ${stampEdit ? '<p class="hint2">Rename sections above each row. Tap a shape to label it, move it or remove it.</p>' : ''}
+  ${stampEdit ? '<p class="hint2">Rename sections above each row. Tap a shape to label it, move it or remove it. You can also drag shapes between sections.</p>' : ''}
   ${sections}
   ${stampEdit && es ? `<div class="led"><input id="sLbl" maxlength="60" placeholder="Label for this shape" aria-label="Label for this shape" value="${esc(es.label || '')}"><button class="link" id="sRm">Remove shape</button></div>
     <div class="row" style="margin:10px 0 0"><span>Move to</span><div class="seg" id="sMove">${[0, 1, 2].map(i => `<button data-mv="${i}" class="${secOf(es) === i ? 'on' : ''}">${esc(secNames.names[i])}</button>`).join('')}</div></div>` : ''}`;
@@ -582,11 +584,36 @@ function openStamps(force){
     $('#sRm').onclick = () => {const id = editId; editId = null; hideShape(id)};
     pop.querySelectorAll('[data-mv]').forEach(b => b.onclick = () => {saveLbl(); const x = shapes.find(s => s.id === editId); if(!x) return;
       x.sec = +b.dataset.mv; x.updated = Date.now(); store.putShape(x); openStamps(true)})}
+  pop.querySelectorAll('.tile[data-id]').forEach(b => {b.addEventListener('pointerdown', e => tileDrag(e, b)); b.addEventListener('dragstart', e => e.preventDefault())});
   pop.querySelectorAll('.tile[data-id]').forEach(b => b.onclick = () => {
+    if(dragEnded) return;
     const id = b.dataset.id;
     if(stampEdit){saveLbl(); saveSecNames(); editId = id; openStamps(true); return}
     st.stamp = id; LS.set('tool', st); closePop(); placeShape(id);
   });
+}
+// Drag a shape tile onto another section to move it there.
+let dragEnded = false;
+function tileDrag(e, t){
+  if(e.button > 0) return;
+  const id = t.dataset.id, sx = e.clientX, sy = e.clientY; let ghost = null, target = null;
+  try{t.setPointerCapture(e.pointerId)}catch{}
+  const secAt = (x, y) => {const el = document.elementFromPoint(x, y); return el && el.closest('.psec')};
+  const move = ev => {
+    if(!ghost){if(Math.hypot(ev.clientX - sx, ev.clientY - sy) < 8) return;
+      ghost = t.cloneNode(true); ghost.className = 'tile ghost'; document.body.append(ghost)}
+    ghost.style.left = (ev.clientX - 22) + 'px'; ghost.style.top = (ev.clientY - 22) + 'px';
+    ghost.hidden = true; target = secAt(ev.clientX, ev.clientY); ghost.hidden = false;
+    pop.querySelectorAll('.psec').forEach(s => s.classList.toggle('drop', s === target));
+  };
+  const end = () => {
+    t.removeEventListener('pointermove', move); t.removeEventListener('pointerup', end); t.removeEventListener('pointercancel', end);
+    if(!ghost) return; ghost.remove(); dragEnded = true; setTimeout(() => dragEnded = false, 50);
+    pop.querySelectorAll('.psec').forEach(s => s.classList.remove('drop'));
+    const x = shapes.find(s => s.id === id);
+    if(x && target && +target.dataset.sec !== secOf(x)){saveLbl(); saveSecNames(); x.sec = +target.dataset.sec; x.updated = Date.now(); store.putShape(x); openStamps(true)}
+  };
+  t.addEventListener('pointermove', move); t.addEventListener('pointerup', end); t.addEventListener('pointercancel', end);
 }
 function saveSecNames(){
   const ins = pop.querySelectorAll('.secname'); if(!ins.length) return;
@@ -723,7 +750,9 @@ $('#restoreFile').onchange = async e => {
   if(!data || data.app !== 'whiteboard' || !Array.isArray(data.boards)){toast('That file isn\u2019t a whiteboard backup.'); return}
   let nb = 0, ns = 0;
   for(const x of (Array.isArray(data.shapes) ? data.shapes : [])){
-    if(!x || typeof x.id !== 'string' || typeof x.src !== 'string' || !x.src.startsWith('data:image/') || shapes.some(s => s.id === x.id)) continue;
+    if(!x || typeof x.id !== 'string' || typeof x.src !== 'string' || !x.src.startsWith('data:image/')) continue;
+    const have = shapes.find(s => s.id === x.id);
+    if(have){if((+x.updated || 0) > (have.updated || 0)){have.label = String(x.label || ''); have.sec = [0, 1, 2].includes(x.sec) ? x.sec : 0; have.hidden = !!x.hidden; have.updated = +x.updated; await store.putShape(have); ns++} continue}
     const s = {id: x.id, name: String(x.name || ''), label: String(x.label || ''), sec: [0, 1, 2].includes(x.sec) ? x.sec : 0, w: +x.w || 100, h: +x.h || 100, src: x.src, hidden: !!x.hidden, created: +x.created || Date.now(), updated: +x.updated || Date.now()};
     shapes.push(s); await store.putShape(s); ns++;
   }
