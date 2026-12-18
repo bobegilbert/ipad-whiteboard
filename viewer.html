@@ -399,7 +399,7 @@ const overlaps = (a, b) => a.x <= b.x + b.w && b.x <= a.x + a.w && a.y <= b.y + 
 const snapOn = () => !!board && board.bg === 'grid' && st.snap !== false;
 function gstep(){let g = 40; while(g * view.z < 14) g *= 2; return g}
 const gsnap = v => {const g = gstep(); return r1(Math.round(v / g) * g)};
-const alignable = it => it.t === 'i' || it.t === 'r' || it.t === 'e' || it.t === 't';
+const alignable = it => it.t === 'i' || it.t === 'r' || it.t === 'e';  // text moves freely
 function snapAlign(n){
   n = {...n, x: gsnap(n.x), y: gsnap(n.y)};
   const row = lineOf(n, 'x'), col = lineOf(n, 'y');
