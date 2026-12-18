@@ -400,7 +400,7 @@ function renderBase(){
   drawBg(c, board && board.bg);
   c.setTransform(dpr * view.z, 0, 0, dpr * view.z, dpr * view.x, dpr * view.y);
   const vw = {x: -view.x / view.z, y: -view.y / view.z, w: W / view.z, h: H / view.z};
-  drawItems(c, items, it => {if(hidden.has(it.id)) return true; const b = bbox(it); return b.x > vw.x + vw.w || b.y > vw.y + vw.h || b.x + b.w < vw.x || b.y + b.h < vw.y});
+  drawItems(c, flowView(items), it => {if(hidden.has(it.id)) return true; const b = bbox(it); return b.x > vw.x + vw.w || b.y > vw.y + vw.h || b.x + b.w < vw.x || b.y + b.h < vw.y});
   if(board && board.title){c.setTransform(dpr, 0, 0, dpr, 0, 0); drawTitle(c, W / 2, titleTop(), titleSizes(W).f1)}
 }
 function renderLive(){
@@ -1230,7 +1230,7 @@ const cloud = {
 };
 let syncMsg = 'Saved on this device';
 // Where boards are kept matters on iPad: the Home Screen app and a Safari tab each have their own, separate boards.
-const APPV = 'v28';
+const APPV = 'v29';
 const WHERE = window.claude ? '' : (matchMedia('(display-mode: standalone)').matches || navigator.standalone) ? 'Home Screen app' : 'Safari tab (its boards are separate from the Home Screen app)';
 function setSync(m){syncMsg = m; const el = $('#sync'); if(el) el.textContent = m + (WHERE ? ' \u00b7 ' + metas.size + ' board' + (metas.size === 1 ? '' : 's') + ' \u00b7 ' + WHERE + ' \u00b7 ' + APPV : '')}
 
@@ -1299,6 +1299,7 @@ const isLine = i => i.t === 'p' || i.t === 'l';
 function underObjects(n){const k = items.findIndex(i => !isLine(i)); return k < 0 ? [...items, n] : [...items.slice(0, k), n, ...items.slice(k)]}
 const linesUnder = list => {const L = list.filter(isLine); return L.length && list.slice(0, L.length).every(isLine) ? null : [...L, ...list.filter(i => !isLine(i))]};
 function show(b){
+  if(!VIEWER && typeof flowStop === 'function') flowStop(true);
   if(!b.lay && b.id !== 'viewer'){const f = linesUnder(b.items || []); if(f) b.items = f; b.lay = 1; if(!b.fresh && f) idb.set('board:' + b.id, b)}
   if(editing){editing = null; ta.hidden = true}
   {const f = fitTrimmed(b.items || []); if(f){b.items = f; if(!b.fresh && b.id !== 'viewer') idb.set('board:' + b.id, b)}}
@@ -1465,7 +1466,7 @@ function livePreview(){
 }
 function liveSend(c){
   if(!board) return;
-  const msg = {t: 's', view: {x: view.x, y: view.y, z: view.z}, W, H, bg: board.bg || 'plain', hidden: [...hidden], title: board.title || null, pv: livePreview(), pvs: action && action.previews || null, prez: prez.on ? (prez.target ? '3d' : '2d') : null, board: board.id};
+  const msg = {t: 's', view: {x: view.x, y: view.y, z: view.z}, W, H, bg: board.bg || 'plain', hidden: [...hidden], title: board.title || null, pv: livePreview(), pvs: action && action.previews || null, prez: prez.on ? (prez.target ? '3d' : '2d') : null, board: board.id, flow: flowElapsed()};
   if(editing && editing.label) msg.hidden.push(editing.it.id);
   if(c.items !== items || c.upd !== board.updated || c.board !== board.id){
     const all = msg.pv ? [...items, msg.pv] : items;
@@ -1509,7 +1510,7 @@ function startViewer(){
   const rd = lreader();
   const onData = d => {const m = rd(d); if(!m) return;
     if(m.t === 'img'){if(!shapes.some(x => x.id === m.id) && typeof m.src === 'string' && m.src.startsWith('data:image/')) shapes.push({id: m.id, src: m.src}); return}
-    if(m.t === 's'){host = m; if(m.items) items = m.items; board.bg = m.bg; board.title = m.title || null; if(m.prez) openPrez(m.prez); else if(prez.on) closePrez(); hidden = new Set(m.hidden || []); action = m.pv || m.pvs ? {preview: m.pv, previews: m.pvs} : null; fit()}};
+    if(m.t === 's'){host = m; if(m.items) items = m.items; if(m.flow != null){const t0 = performance.now() - m.flow; if(!flowRun || Math.abs(flowRun.t0 - t0) > 400) flowStart(t0)} else if(flowRun) flowStop(true); board.bg = m.bg; board.title = m.title || null; if(m.prez) openPrez(m.prez); else if(prez.on) closePrez(); hidden = new Set(m.hidden || []); action = m.pv || m.pvs ? {preview: m.pv, previews: m.pvs} : null; fit()}};
   const retry = (ms = 3000) => {clearTimeout(retryT); retryT = setTimeout(connect, ms)};
   const showPill = () => {pill.hidden = false; pill.classList.remove('fade'); document.body.classList.remove('idle'); clearTimeout(idleT);
     idleT = setTimeout(() => {if(conn && conn.open){pill.classList.add('fade'); document.body.classList.add('idle')}}, 2500)};
@@ -1559,6 +1560,7 @@ function prezBounds(){
 function rr(c, x, y, w, h, r){c.beginPath(); if(c.roundRect) c.roundRect(x, y, w, h, r); else c.rect(x, y, w, h)}
 // Draw one frame. m: 0 = flat 2D, 1 = full 3D. t: seconds. yaw: camera turn in radians.
 function renderPrez(c, Wd, Hd, t, m, yaw){
+  const ITS = flowView(items);
   c.save(); c.setTransform(1, 0, 0, 1, 0, 0);
   const bgG = c.createRadialGradient(Wd * .5, Hd * .3, 0, Wd * .5, Hd * .55, Math.max(Wd, Hd) * .85);
   bgG.addColorStop(0, '#16224f'); bgG.addColorStop(.5, '#0a1231'); bgG.addColorStop(1, '#03050d');
@@ -1587,7 +1589,7 @@ function renderPrez(c, Wd, Hd, t, m, yaw){
     c.stroke();
     if(m > .01){const fade = c.createLinearGradient(0, 0, 0, Hd); fade.addColorStop(0, `rgba(3,5,13,${.85 * m})`); fade.addColorStop(.5, 'rgba(3,5,13,0)'); c.fillStyle = fade; c.fillRect(0, 0, Wd, Hd)}}
   // zones: squares and circles lie on the floor
-  for(const it of items){if(hidden.has(it.id) || (it.t !== 'r' && it.t !== 'e')) continue;
+  for(const it of ITS){if(hidden.has(it.id) || (it.t !== 'r' && it.t !== 'e')) continue;
     const col = neon(it.c), pts = [];
     if(it.t === 'r') for(const [x, y] of [[it.x, it.y], [it.x + it.w, it.y], [it.x + it.w, it.y + it.h], [it.x, it.y + it.h]]) pts.push(P(x, y));
     else for(let i = 0; i < 48; i++){const a = i / 48 * Math.PI * 2; pts.push(P(it.x + it.w / 2 + Math.cos(a) * it.w / 2, it.y + it.h / 2 + Math.sin(a) * it.h / 2))}
@@ -1595,7 +1597,7 @@ function renderPrez(c, Wd, Hd, t, m, yaw){
     c.fillStyle = rgba(col, .07); c.fill();
     c.setLineDash(it.d ? [10, 8] : []); c.lineWidth = Math.max(1.5, it.sw * s * .8); c.strokeStyle = rgba(col, .9); c.shadowColor = rgba(col, .8); c.shadowBlur = 14; c.stroke(); c.shadowBlur = 0; c.setLineDash([])}
   // traffic: lines and pen strokes flow in the direction they were drawn
-  for(const it of items){if(hidden.has(it.id) || (it.t !== 'p' && it.t !== 'l')) continue;
+  for(const it of ITS){if(hidden.has(it.id) || (it.t !== 'p' && it.t !== 'l')) continue;
     const col = neon(it.c), raw = it.t === 'l' ? [it.x1, it.y1, it.x2, it.y2] : it.pts, pts = [];
     for(let i = 0; i < raw.length; i += 2) pts.push(P(raw[i], raw[i + 1]));
     const lw = Math.max(2, it.w * s * .9);
@@ -1617,7 +1619,7 @@ function renderPrez(c, Wd, Hd, t, m, yaw){
     c.fillStyle = rgba(col, 1); c.shadowBlur = 12; c.beginPath(); c.moveTo(e.x + Math.cos(ang) * ah * .35, e.y + Math.sin(ang) * ah * .35);
     c.lineTo(e.x - Math.cos(ang - .45) * ah, e.y - Math.sin(ang - .45) * ah); c.lineTo(e.x - Math.cos(ang + .45) * ah, e.y - Math.sin(ang + .45) * ah); c.closePath(); c.fill(); c.shadowBlur = 0}
   // shapes and text stand up in 3D; draw far ones first
-  const bb = items.filter(it => !hidden.has(it.id) && (it.t === 'i' || it.t === 't')).map((it, idx) => ({it, idx, p: P(it.x + it.w / 2, it.y + it.h / 2)})).sort((a, b) => a.p.y - b.p.y);
+  const bb = ITS.filter(it => !hidden.has(it.id) && (it.t === 'i' || it.t === 't')).map((it, idx) => ({it, idx, p: P(it.x + it.w / 2, it.y + it.h / 2)})).sort((a, b) => a.p.y - b.p.y);
   for(const {it, idx, p} of bb){
     const k = p.k, bob = m * 5 * Math.sin(ph + idx * 1.3);
     if(it.t === 'i'){
@@ -1723,28 +1725,44 @@ function addFlow(){
     if(gw.t === 'r'){const fs = clamp(H * .16, 12, 64), m = measure('AI Gateway', fs, {}); list.push({id: rid(), t: 't', text: 'AI Gateway', fs, c: '#1d1d1f', x: r1(gw.x + gw.w / 2 - m.w / 2), y: r1(gw.y + gw.h + fs * .3), w: r1(m.w), h: r1(m.h), fl: 1})}
   }
   const fs = clamp(H * .17, 14, 60), lw = clamp(H * .018, 2.5, 6), REQ = '#2563eb', RES = '#16a34a';
-  const out = [], txt = (text, x, y, o = {}) => {const st2 = {fs, ...o}, m = measure(text, st2.fs, st2); const it = {id: rid(), t: 't', text, fs: st2.fs, c: o.c || '#1d1d1f', x: r1(o.center ? x - m.w / 2 : x), y: r1(o.center ? y - m.h / 2 : y), w: r1(m.w), h: r1(m.h), fl: 1}; if(o.b) it.b = 1; out.push(it); return it};
+  const out = [], txt = (text, x, y, o = {}) => {const st2 = {fs, ...o}, m = measure(text, st2.fs, st2); const it = {id: rid(), t: 't', text, fs: st2.fs, c: o.c || '#1d1d1f', x: r1(o.center ? x - m.w / 2 : x), y: r1(o.center ? y - m.h / 2 : y), w: r1(m.w), h: r1(m.h), fl: 1}; if(o.b) it.b = 1; if(o.fst) it.fst = o.fst; out.push(it); return it};
   // two dashed lines per hop: the request on one side, the response coming back on the other
-  const hop = (a, b, reqN, resN) => {
+  const hop = (a, b, reqN, resN, reqS, resS) => {
     const ax = cx(a), ay = cy(a), bx = cx(b), by = cy(b), d = Math.hypot(bx - ax, by - ay) || 1, nx = -(by - ay) / d, ny = (bx - ax) / d, k = Math.min(a.h, b.h) * .16;
-    out.push({id: rid(), t: 'l', c: REQ, w: lw, d: 1, ar: 1, x1: r1(ax - nx * k), y1: r1(ay - ny * k), x2: r1(bx - nx * k), y2: r1(by - ny * k), fl: 1});
-    out.push({id: rid(), t: 'l', c: RES, w: lw, d: 1, ar: 1, x1: r1(bx + nx * k), y1: r1(by + ny * k), x2: r1(ax + nx * k), y2: r1(ay + ny * k), fl: 1});
+    out.push({id: rid(), t: 'l', c: REQ, w: lw, d: 1, ar: 1, x1: r1(ax - nx * k), y1: r1(ay - ny * k), x2: r1(bx - nx * k), y2: r1(by - ny * k), fl: 1, fst: reqS});
+    out.push({id: rid(), t: 'l', c: RES, w: lw, d: 1, ar: 1, x1: r1(bx + nx * k), y1: r1(by + ny * k), x2: r1(ax + nx * k), y2: r1(ay + ny * k), fl: 1, fst: resS});
     const mx = (ax + bx) / 2, my = (ay + by) / 2, g = k + fs * .9;
-    if(reqN) txt(CIRC(reqN), mx - nx * g, my - ny * g, {center: 1, c: REQ, b: 1});
-    if(resN) txt(CIRC(resN), mx + nx * g, my + ny * g, {center: 1, c: RES, b: 1});
+    if(reqN) txt(CIRC(reqN), mx - nx * g, my - ny * g, {center: 1, c: REQ, b: 1, fst: reqS});
+    if(resN) txt(CIRC(resN), mx + nx * g, my + ny * g, {center: 1, c: RES, b: 1, fst: resS});
   };
-  [...srcs].sort((a, b) => a.y - b.y).forEach((s, i) => hop(s, gw, i ? 0 : 1, i ? 0 : 6));   // number each step once
-  [...llms].sort((a, b) => a.y - b.y).forEach((l, i) => hop(gw, l, i ? 0 : 4, i ? 0 : 5));
+  [...srcs].sort((a, b) => a.y - b.y).forEach((s, i) => hop(s, gw, i ? 0 : 1, i ? 0 : 6, 1, 6));   // number each step once
+  [...llms].sort((a, b) => a.y - b.y).forEach((l, i) => hop(gw, l, i ? 0 : 4, i ? 0 : 5, 4, 5));
   // steps that happen inside the gateway
-  {const gb = bbox(gw); txt(CIRC(2) + ' ' + CIRC(3), gw.x + gw.w / 2, gw.y - fs * 1.1, {center: 1, c: REQ, b: 1}); txt(CIRC(7), gw.x + gw.w / 2, gb.y + gb.h + fs * .9, {center: 1, c: '#6b7280', b: 1})}
+  {const gb = bbox(gw); txt(CIRC(2), gw.x + gw.w / 2 - fs * .7, gw.y - fs * 1.1, {center: 1, c: REQ, b: 1, fst: 2}); txt(CIRC(3), gw.x + gw.w / 2 + fs * .7, gw.y - fs * 1.1, {center: 1, c: REQ, b: 1, fst: 3}); txt(CIRC(7), gw.x + gw.w / 2, gb.y + gb.h + fs * .9, {center: 1, c: '#6b7280', b: 1, fst: 7})}
   // the steps, as short numbered lines under the diagram
   {const all = [...srcs, ...llms, gw].map(bbox), x0 = Math.min(...all.map(b => b.x)), y0 = Math.max(...all.map(b => b.y + b.h)) + fs * 2.4, f2 = clamp(fs * .9, 14, 48);
     const hd = txt('AI Gateway traffic flow', x0, y0, {fs: f2 * 1.15, b: 1});
-    txt(FLOW_STEPS.map((t, i) => CIRC(i + 1) + ' ' + t).join('\n'), x0, y0 + hd.h + f2 * .4, {fs: f2, c: '#374151'})}
+    let y = y0 + hd.h + f2 * .4; FLOW_STEPS.forEach((t, i) => {const it = txt(CIRC(i + 1) + ' ' + t, x0, y, {fs: f2, c: '#374151', fst: i + 1}); y += it.h})}
   commit([...out.filter(i => i.t === 'l'), ...list, ...out.filter(i => i.t !== 'l')]);
-  toast('Added the AI Gateway traffic flow. Tap again after moving icons to redraw it; Undo removes it.', 4500);
+  flowStart();
 }
-$('#flowBtn').onclick = () => addFlow();
+// Building the flow one step at a time: each step's lines draw themselves, then its bullet appears; the next step follows 10 s later.
+// Everything is already on the board; this only decides what is shown while the build runs (on the iPad, the Mac viewer and in Play).
+const FLOW_STEP = 10000, FLOW_DRAW = 1800, FLOW_N = 7; let flowRun = null;
+function flowElapsed(){return flowRun ? performance.now() - flowRun.t0 : null}
+function flowView(list){
+  if(!flowRun || !list.some(i => i.fst)) return list;
+  const e = flowElapsed(), step = Math.floor(e / FLOW_STEP) + 1, p = clamp((e - (step - 1) * FLOW_STEP) / FLOW_DRAW, 0, 1);
+  const out = []; for(const it of list){if(!it.fst || it.fst < step){out.push(it); continue} if(it.fst > step) continue;
+    if(it.t === 'l'){if(p >= 1){out.push(it); continue} const q = p * p * (3 - 2 * p); const n = {...it, x2: it.x1 + (it.x2 - it.x1) * q, y2: it.y1 + (it.y2 - it.y1) * q}; delete n.ar; out.push(n); continue}
+    if(it.t === 't' && /^[\u2460-\u2468] /.test(it.text) ? p >= 1 : p >= .6) out.push(it)}   // the bullet appears once its lines have drawn
+  return out;
+}
+function flowLoop(){if(!flowRun) return; if(flowElapsed() > (FLOW_N - 1) * FLOW_STEP + FLOW_DRAW + 200){flowStop(); return} needBase = true; tick(); flowRun.raf = requestAnimationFrame(flowLoop)}
+function flowStart(t0){flowStop(true); flowRun = {t0: t0 ?? performance.now()}; flowLabel(); flowLoop(); if(typeof liveKick === 'function' && !VIEWER) liveKick()}
+function flowStop(quiet){if(!flowRun) return; cancelAnimationFrame(flowRun.raf); flowRun = null; flowLabel(); redraw(); if(!quiet && !VIEWER && typeof liveKick === 'function') liveKick()}
+function flowLabel(){const b = $('#flowBtn'); if(!b) return; b.classList.toggle('on', !!flowRun); b.title = flowRun ? 'Show the whole flow now' : 'Add AI Gateway traffic flow'}
+$('#flowBtn').onclick = () => {if(flowRun){flowStop(); return} addFlow()};
 $('#playBtn').onclick = () => {openPrez(prez.target ? '3d' : '2d'); if(LS.get('prezFs', false)) prezFs(true); prezFsLabel()};
 $('#prez').addEventListener('pointerdown', prezUi); $('#prez').addEventListener('pointermove', prezUi);
 $('#prez').querySelectorAll('[data-pm]').forEach(b => b.onclick = () => openPrez(b.dataset.pm));
