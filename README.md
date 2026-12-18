@@ -24,3 +24,5 @@ The link goes directly between the two devices, using the free PeerJS service (p
 `peerjs.min.js` is PeerJS 1.5.5 (MIT license).
 
 The board title uses the Caveat font (SIL Open Font License), embedded in index.html.
+
+GIF export uses gifenc 1.0.3 (MIT license, Matt DesLauriers), embedded in index.html.
