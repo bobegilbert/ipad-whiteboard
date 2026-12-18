@@ -1258,7 +1258,7 @@ const cloud = {
 };
 let syncMsg = 'Saved on this device';
 // Where boards are kept matters on iPad: the Home Screen app and a Safari tab each have their own, separate boards.
-const APPV = 'v32';
+const APPV = 'v33';
 const WHERE = window.claude ? '' : (matchMedia('(display-mode: standalone)').matches || navigator.standalone) ? 'Home Screen app' : 'Safari tab (its boards are separate from the Home Screen app)';
 function setSync(m){syncMsg = m; const el = $('#sync'); if(el) el.textContent = m + (WHERE ? ' \u00b7 ' + metas.size + ' board' + (metas.size === 1 ? '' : 's') + ' \u00b7 ' + WHERE + ' \u00b7 ' + APPV : '')}
 
@@ -1770,8 +1770,11 @@ async function prezGif(){
 // AI Gateway steps follow docs.netskope.com/en/ai-gateway-overview. The Agentic Reverse Proxy is in beta with no public docs:
 // its steps come from Bob's description (register the destination, Netskope issues a routed URL, every call runs through the
 // proxy for DLP, threat protection and logging before forwarding).
+// What each step draws: in = sources to hub, out = hub to destinations (requests); back = destinations to hub, home = hub to sources (responses);
+// hub / hubB = a number beside the hub (on one side or the other) for work done inside it.
+const STD_MAP = [['in'], ['hub'], ['hub'], ['out'], ['back'], ['home'], ['hubB']];
 const FLOWS = {
-  gw: {name: 'AI Gateway', hub: /ai\s*gateway/, need: 'an app or agent on the left and an LLM on the right',
+  gw: {name: 'AI Gateway', hub: /ai\s*gateway/, map: STD_MAP, need: 'an app or agent on the left and an LLM on the right',
     pick(ic, L, cx){const llm = ic.filter(i => /\bllms?\b|model/.test(L(i))); if(!llm.length) return null; const lx = Math.min(...llm.map(cx));
       return {left: ic.filter(i => cx(i) < lx && /\bapps?\b|agents?|genai|saas/.test(L(i))), right: llm}},
     steps: [
@@ -1782,7 +1785,7 @@ const FLOWS = {
       'LLM response inspected: DLP + guardrails',
       'Safe response returned to the app / agent',
       'Every request logged to the Netskope console (logs, dashboards)']},
-  arp: {name: 'Agentic Reverse Proxy', hub: /agentic\s*reverse\s*proxy|reverse\s*proxy/, need: 'an agent and an MCP server on the left and on the right',
+  arp: {name: 'Agentic Reverse Proxy', hub: /agentic\s*reverse\s*proxy|reverse\s*proxy/, map: STD_MAP, need: 'an agent and an MCP server on the left and on the right',
     pick(ic, L, cx){const c = ic.filter(i => /agents?\b|\bmcp\b|saas|\bapps?\b/.test(L(i)) && !/broker|proxy|gateway|private/.test(L(i))); if(c.length < 2) return null;
       const xs = c.map(cx), mid = (Math.min(...xs) + Math.max(...xs)) / 2; return {left: c.filter(i => cx(i) < mid), right: c.filter(i => cx(i) >= mid)}},
     steps: [
@@ -1792,22 +1795,30 @@ const FLOWS = {
       'Clean call forwarded to the destination agent / MCP server',
       'Response inspected: DLP + threat protection',
       'Response returned to the calling app / agent',
-      'Every call logged in Netskope']}
+      'Every call logged in Netskope']},
+  swg: {name: 'NG-SWG', hub: /new\s*edge/, map: [['in'], ['hub'], ['hub'], ['out'], ['back', 'home']], need: 'a Netskope Client at the bottom, GenAI App / AI in SaaS icons at the top and NewEdge in between',
+    pick(ic, L, cx, cy){const cl = ic.filter(i => /client/.test(L(i))).sort((a, b) => cy(b) - cy(a))[0]; if(!cl) return null;
+      return {left: [cl], right: ic.filter(i => i !== cl && cy(i) < cy(cl) && /genai|saas|\bapps?\b|ai in/.test(L(i)) && !/client|edge|swg/.test(L(i)))}},
+    steps: [
+      'NG-SWG',
+      'AI Guardrails (content moderation and threat protection)',
+      'DLP',
+      'Granular controls (instance-awareness)',
+      'User Coaching']}
 };
 const CIRC = n => String.fromCharCode(0x2460 + n - 1);
 function lblOf(it){if(it.label) return it.label; const s = shapes.find(s => s.id === it.s); return s ? (s.label || s.name || '') : ''}
 function addFlow(kind){
   const F = FLOWS[kind]; if(!board || !F) return; const L = i => lblOf(i).toLowerCase(), isHub = i => F.hub.test(L(i));
   const ic = items.filter(i => i.t === 'i'), cx = i => i.x + i.w / 2, cy = i => i.y + i.h / 2;
-  const sides = F.pick(ic.filter(i => !isHub(i)), L, cx);
+  const sides = F.pick(ic.filter(i => !isHub(i)), L, cx, cy);
   if(!sides || !sides.left.length || !sides.right.length){toast('For the ' + F.name + ' flow, place ' + F.need + ', then try again.', 5000); return}
   const srcs = sides.left, dsts = sides.right;
   let list = items.filter(i => !i.fl || i.fl !== 1), gw = ic.find(isHub);
   const H = dsts[0].h;
   if(!gw){
     const sh = shapes.find(s => F.hub.test(((s.label || '') + ' ' + (s.name || '')).toLowerCase().replace(/-/g, ' ')));
-    const left = Math.max(...srcs.map(i => i.x + i.w)), right = Math.min(...dsts.map(i => i.x)), mid = (left + right) / 2;
-    const yc = [...srcs, ...dsts].reduce((a, i) => a + cy(i), 0) / (srcs.length + dsts.length);
+    const avg = (a, f) => a.reduce((t, i) => t + f(i), 0) / a.length, mid = (avg(srcs, cx) + avg(dsts, cx)) / 2, yc = (avg(srcs, cy) + avg(dsts, cy)) / 2;
     if(sh){const w = r1(sh.w * H / sh.h); gw = {id: rid(), t: 'i', s: sh.id, x: r1(mid - w / 2), y: r1(yc - H / 2), w, h: H, label: sh.label || F.name, fl: 2}; if(sh.trim) gw.tr = 1}
     else {gw = {id: rid(), t: 'r', c: '#2563eb', sw: 3, x: r1(mid - H / 2), y: r1(yc - H / 2), w: H, h: H, fl: 2}}
     list.push(gw);
@@ -1816,18 +1827,29 @@ function addFlow(kind){
   const fs = clamp(H * .17, 14, 60), lw = clamp(H * .018, 2.5, 6), REQ = '#2563eb', RES = '#16a34a';
   const out = [], txt = (text, x, y, o = {}) => {const st2 = {fs, ...o}, m = measure(text, st2.fs, st2); const it = {id: rid(), t: 't', text, fs: st2.fs, c: o.c || '#1d1d1f', x: r1(o.center ? x - m.w / 2 : x), y: r1(o.center ? y - m.h / 2 : y), w: r1(m.w), h: r1(m.h), fl: 1}; if(o.b) it.b = 1; if(o.fst) it.fst = o.fst; out.push(it); return it};
   // two dashed lines per hop: the request on one side, the response coming back on the other
+  const M = F.map, stepOf = a => M.findIndex(x => x.includes(a)) + 1;   // 0 when the flow doesn't use it
+  const vertical = Math.abs(cy(srcs[0]) - cy(dsts[0])) > Math.abs(cx(srcs[0]) - cx(dsts[0]));
+  // two dashed lines per hop: the request on one side, the response coming back on the other
   const hop = (a, b, reqN, resN, reqS, resS) => {
     const ax = cx(a), ay = cy(a), bx = cx(b), by = cy(b), d = Math.hypot(bx - ax, by - ay) || 1, nx = -(by - ay) / d, ny = (bx - ax) / d, k = Math.min(a.h, b.h) * .16;
-    out.push({id: rid(), t: 'l', c: REQ, w: lw, d: 1, ar: 1, x1: r1(ax - nx * k), y1: r1(ay - ny * k), x2: r1(bx - nx * k), y2: r1(by - ny * k), fl: 1, fst: reqS});
-    out.push({id: rid(), t: 'l', c: RES, w: lw, d: 1, ar: 1, x1: r1(bx + nx * k), y1: r1(by + ny * k), x2: r1(ax + nx * k), y2: r1(ay + ny * k), fl: 1, fst: resS});
+    if(reqS) out.push({id: rid(), t: 'l', c: REQ, w: lw, d: 1, ar: 1, x1: r1(ax - nx * k), y1: r1(ay - ny * k), x2: r1(bx - nx * k), y2: r1(by - ny * k), fl: 1, fst: reqS});
+    if(resS) out.push({id: rid(), t: 'l', c: RES, w: lw, d: 1, ar: 1, x1: r1(bx + nx * k), y1: r1(by + ny * k), x2: r1(ax + nx * k), y2: r1(ay + ny * k), fl: 1, fst: resS});
     const mx = (ax + bx) / 2, my = (ay + by) / 2, g = k + fs * .9;
-    if(reqN) txt(CIRC(reqN), mx - nx * g, my - ny * g, {center: 1, c: REQ, b: 1, fst: reqS});
-    if(resN) txt(CIRC(resN), mx + nx * g, my + ny * g, {center: 1, c: RES, b: 1, fst: resS});
+    if(reqN && reqS) txt(CIRC(reqN), mx - nx * g, my - ny * g, {center: 1, c: REQ, b: 1, fst: reqS});
+    if(resN && resS) txt(CIRC(resN), mx + nx * g, my + ny * g, {center: 1, c: RES, b: 1, fst: resS});
   };
-  [...srcs].sort((a, b) => a.y - b.y).forEach((s, i) => hop(s, gw, i ? 0 : 1, i ? 0 : 6, 1, 6));   // number each step once
-  [...dsts].sort((a, b) => a.y - b.y).forEach((l, i) => hop(gw, l, i ? 0 : 4, i ? 0 : 5, 4, 5));
-  // steps that happen inside the hub
-  {const gb = bbox(gw); txt(CIRC(2), gw.x + gw.w / 2 - fs * .7, gw.y - fs * 1.1, {center: 1, c: REQ, b: 1, fst: 2}); txt(CIRC(3), gw.x + gw.w / 2 + fs * .7, gw.y - fs * 1.1, {center: 1, c: REQ, b: 1, fst: 3}); txt(CIRC(7), gw.x + gw.w / 2, gb.y + gb.h + fs * .9, {center: 1, c: '#6b7280', b: 1, fst: 7})}
+  const sIn = stepOf('in'), sHome = stepOf('home'), sOut = stepOf('out'), sBack = stepOf('back');
+  [...srcs].sort((a, b) => a.y - b.y || a.x - b.x).forEach((s2, i) => hop(s2, gw, i ? 0 : sIn, i || sHome === sBack ? 0 : sHome, sIn, sHome));   // number each step once
+  [...dsts].sort((a, b) => a.y - b.y || a.x - b.x).forEach((l, i) => hop(gw, l, i ? 0 : sOut, i ? 0 : sBack, sOut, sBack));
+  // steps that happen inside the hub: numbers beside it (above / below it, or to its sides when the flow runs top to bottom)
+  {const gb = bbox(gw), A = [], B = []; M.forEach((x, i) => {if(x.includes('hub')) A.push(i + 1); if(x.includes('hubB')) B.push(i + 1)});
+    const color = n => n === M.length && B.includes(n) ? '#6b7280' : REQ;
+    A.forEach((n, i) => {const off = (i - (A.length - 1) / 2) * fs * 1.4;
+      if(vertical) txt(CIRC(n), gb.x + gb.w + fs * 1.1, gw.y + gw.h / 2 + off, {center: 1, c: color(n), b: 1, fst: n});
+      else txt(CIRC(n), gw.x + gw.w / 2 + off, gw.y - fs * 1.1, {center: 1, c: color(n), b: 1, fst: n})});
+    B.forEach((n, i) => {const off = (i - (B.length - 1) / 2) * fs * 1.4;
+      if(vertical) txt(CIRC(n), gb.x - fs * 1.1, gw.y + gw.h / 2 + off, {center: 1, c: color(n), b: 1, fst: n});
+      else txt(CIRC(n), gw.x + gw.w / 2 + off, gb.y + gb.h + fs * .9, {center: 1, c: color(n), b: 1, fst: n})})}
   // the steps, as short numbered lines under the diagram
   {const all = [...srcs, ...dsts, gw].map(bbox), x0 = Math.min(...all.map(b => b.x)), y0 = Math.max(...all.map(b => b.y + b.h)) + fs * 2.4, f2 = clamp(fs * .9, 14, 48);
     const hd = txt(F.name + ' traffic flow', x0, y0, {fs: f2 * 1.15, b: 1});
@@ -1842,7 +1864,7 @@ function openFlows(){
 }
 // Building the flow one step at a time: each step's lines draw themselves, then its bullet appears; the next step follows 10 s later.
 // Everything is already on the board; this only decides what is shown while the build runs (on the iPad, the Mac viewer and in Play).
-const FLOW_STEP = 10000, FLOW_DRAW = 1800, FLOW_N = 7; let flowRun = null;
+const FLOW_STEP = 10000, FLOW_DRAW = 1800; let flowRun = null;
 function flowElapsed(){return flowRun ? performance.now() - flowRun.t0 : null}
 function flowView(list){
   if(!flowRun || !list.some(i => i.fst)) return list;
@@ -1852,7 +1874,7 @@ function flowView(list){
     if(it.t === 't' && /^[\u2460-\u2468] /.test(it.text) ? p >= 1 : p >= .6) out.push(it)}   // the bullet appears once its lines have drawn
   return out;
 }
-function flowLoop(){if(!flowRun) return; if(flowElapsed() > (FLOW_N - 1) * FLOW_STEP + FLOW_DRAW + 200){flowStop(); return} needBase = true; tick(); flowRun.raf = requestAnimationFrame(flowLoop)}
+function flowLoop(){if(!flowRun) return; if(flowElapsed() > (Math.max(1, ...items.map(i => i.fst || 0)) - 1) * FLOW_STEP + FLOW_DRAW + 200){flowStop(); return} needBase = true; tick(); flowRun.raf = requestAnimationFrame(flowLoop)}
 function flowStart(t0){flowStop(true); flowRun = {t0: t0 ?? performance.now()}; flowLabel(); flowLoop(); if(typeof liveKick === 'function' && !VIEWER) liveKick()}
 function flowStop(quiet){if(!flowRun) return; cancelAnimationFrame(flowRun.raf); flowRun = null; flowLabel(); redraw(); if(!quiet && !VIEWER && typeof liveKick === 'function') liveKick()}
 function flowLabel(){const b = $('#flowBtn'); if(!b) return; b.classList.toggle('on', !!flowRun); b.title = flowRun ? 'Show the whole flow now' : 'Traffic flows'}
