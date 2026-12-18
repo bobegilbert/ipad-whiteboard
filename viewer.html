@@ -204,7 +204,7 @@ body.viewer #pbar{display:none}
 <button id="peek" hidden aria-label="Show toolbar" title="Show toolbar"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
 <div id="pop" class="pop" hidden></div>
 <textarea id="ta" hidden spellcheck="false" autocapitalize="sentences" aria-label="Text"></textarea>
-<div id="selbar" hidden><span id="selN"></span><button id="selLabel">Label</button><button id="selDup">Duplicate</button><button id="selFront">Bring to front</button><button id="selDel">Delete</button></div>
+<div id="selbar" hidden><span id="selN"></span><button id="selLabel">Label</button><button id="selSnap" title="Snap this to the grid and line it up with its neighbors, or leave it exactly where you put it">Don’t snap</button><button id="selDup">Duplicate</button><button id="selFront">Bring to front</button><button id="selDel">Delete</button></div>
 <div id="shade" hidden><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="bt">
   <header><h2 id="bt">Boards</h2><button class="btn" id="newBoard">New board</button><button class="btn ghost" id="closeBoards">Done</button></header>
   <div class="sync" id="sync">Saved on this device</div>
@@ -415,7 +415,7 @@ const overlaps = (a, b) => a.x <= b.x + b.w && b.x <= a.x + a.w && a.y <= b.y + 
 const snapOn = () => !!board && board.bg === 'grid' && st.snap !== false;
 function gstep(){let g = 40; while(g * view.z < 14) g *= 2; return g}
 const gsnap = v => {const g = gstep(); return r1(Math.round(v / g) * g)};
-const alignable = it => it.t === 'i' || it.t === 'r' || it.t === 'e';  // text moves freely
+const alignable = it => (it.t === 'i' || it.t === 'r' || it.t === 'e') && !it.free;  // text, and anything set to Don't snap, moves freely
 function snapAlign(n){
   n = {...n, x: gsnap(n.x), y: gsnap(n.y)};
   const row = lineOf(n, 'x'), col = lineOf(n, 'y');
@@ -581,7 +581,7 @@ function endAction(e){
     if(tap) clearSel(); else setSel(items.filter(i => overlaps(bbox(i), r)).map(i => i.id)); redraw()}
   else if(a.mode === 'drag' || a.mode === 'resize'){hidden = new Set();
     if(tap && a.mode === 'drag'){redraw(); if(a.wasSel && a.orig.t === 't') startText(null, a.orig); else if(a.wasSel && a.orig.t === 'i') startLabel(a.orig); return}
-    let n = a.preview; if(n.t === 'i'){if(a.mode === 'resize') n = {...n, rs: 1}; else if(!n.rs) n = matchSize(n)}   // auto-match only until the icon is resized by hand
+    let n = a.preview; if(n.t === 'i'){if(a.mode === 'resize') n = {...n, rs: 1}; else if(!n.rs && !n.free) n = matchSize(n)}   // auto-match only until the icon is resized by hand
     const ch = new Map([[n.id, n]]); if(a.mode === 'drag' && snapOn() && alignable(n)) for(const x of snapAlign(n)) ch.set(x.id, x);
     commit(items.map(i => ch.get(i.id) || i))}
   else redraw();
@@ -625,8 +625,12 @@ function endText(save){
 }
 
 /* ---------- selection bar ---------- */
-function placeSelbar(x, y, w){const b = $('#selbar'); b.hidden = false; const s = selItem(); $('#selN').textContent = msel.size ? msel.size + ' selected' : ''; $('#selLabel').hidden = !(s && s.t === 'i'); $('#selLabel').textContent = s && s.label ? 'Edit label' : 'Label'; const bw = b.offsetWidth, bh = b.offsetHeight;
+function placeSelbar(x, y, w){const b = $('#selbar'); b.hidden = false; const s = selItem(); $('#selN').textContent = msel.size ? msel.size + ' selected' : ''; $('#selLabel').hidden = !(s && s.t === 'i'); {const ss = selItems().filter(i => i.t === 'i' || i.t === 'r' || i.t === 'e'); const sb = $('#selSnap'); sb.hidden = !snapOn() || !ss.length; sb.textContent = ss.length && ss.every(i => i.free) ? 'Snap' : 'Don’t snap'} $('#selLabel').textContent = s && s.label ? 'Edit label' : 'Label'; const bw = b.offsetWidth, bh = b.offsetHeight;
   let top = y - bh - 10; if(top < 8) top = y + 10; b.style.left = clamp(x + w / 2 - bw / 2, 8, W - bw - 8) + 'px'; b.style.top = clamp(top, 8, H - bh - 8) + 'px'}
+$('#selSnap').onclick = () => {const ss = selItems().filter(i => i.t === 'i' || i.t === 'r' || i.t === 'e'); if(!ss.length) return;
+  const free = !ss.every(i => i.free), ids = new Set(ss.map(i => i.id));
+  commit(items.map(i => {if(!ids.has(i.id)) return i; const n = {...i}; if(free) n.free = 1; else delete n.free; return n}));
+  toast(free ? 'Won’t snap: place it anywhere' : 'Snaps to the grid again')};
 $('#selLabel').onclick = () => {const s = selItem(); if(s && s.t === 'i') startLabel(s)};
 $('#selDel').onclick = () => {const ids = new Set(selIds()); if(!ids.size) return; clearSel(); commit(items.filter(i => !ids.has(i.id)))};
 $('#selDup').onclick = () => {const ss = selItems(); if(!ss.length) return; const ns = ss.map(s => ({...moved(s, 24 / view.z, 24 / view.z), id: rid()}));
