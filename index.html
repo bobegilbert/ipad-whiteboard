@@ -5,13 +5,13 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="Whiteboard">
 <title>Whiteboard</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" type="image/png" href="icon-192.png">
-<meta name="theme-color" content="#1c1f24">
+<meta name="theme-color" content="#ffffff">
 
 <meta name="claude:search" content="A minimalist whiteboard for iPad and touch screens: draw with a pencil or finger, pick colors and line thickness, and add squares, circles, lines, typed text and your own PNG stamps with labels underneath. The dark toolbar dock can be dragged and pinned to any edge of the screen. Several boards can be saved and reopened, and the board can go full screen for screen sharing, and boards can be exported as PNG images. Similar to a sketchpad or digital chalkboard.">
 <style>
@@ -120,8 +120,8 @@ input[type=range]{width:100%;margin-top:12px;accent-color:var(--acc);height:28px
 #selbar[hidden]{display:none}
 #selbar button{border:0;background:none;color:#fff;padding:8px 12px;border-radius:8px;font-size:14px;min-height:38px}
 #selbar button:hover{background:var(--dock2)}
-#toast{position:fixed;z-index:50;left:50%;top:calc(16px + env(safe-area-inset-top));transform:translate(-50%,-140%);background:#14171c;color:#fff;padding:10px 16px;border-radius:12px;font-size:14px;max-width:min(520px,calc(100vw - 32px));text-align:center;transition:transform .25s;pointer-events:none}
-#toast.show{transform:translate(-50%,0)}
+#toast{position:fixed;z-index:50;left:50%;top:calc(16px + env(safe-area-inset-top));transform:translate(-50%,-140%);opacity:0;visibility:hidden;background:#14171c;color:#fff;padding:10px 16px;border-radius:12px;font-size:14px;max-width:min(520px,calc(100vw - 32px));text-align:center;transition:transform .25s;pointer-events:none}
+#toast.show{transform:translate(-50%,0);opacity:1;visibility:visible}
 @media (prefers-reduced-motion:reduce){#toast,#dock{transition:none}}
 </style>
 </head>
