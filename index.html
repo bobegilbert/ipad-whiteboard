@@ -1114,13 +1114,33 @@ addEventListener('keydown', e => {
 
 /* ---------- storage: this device (IndexedDB) ---------- */
 const idb = {
-  db: null, mem: new Map(),
-  open(){return new Promise(res => {try{const r = indexedDB.open('whiteboard', 1); r.onupgradeneeded = () => r.result.createObjectStore('kv'); r.onsuccess = () => {this.db = r.result; res(true)}; r.onerror = () => res(false); r.onblocked = () => res(false)}catch{res(false)}})},
-  req(mode, f){return new Promise(res => {if(!this.db) return res(undefined); try{const tx = this.db.transaction('kv', mode), q = f(tx.objectStore('kv')); tx.oncomplete = () => res(q.result); tx.onerror = () => res(undefined)}catch{res(undefined)}})},
-  async get(k){if(!this.db) return this.mem.get(k); return this.req('readonly', s => s.get(k))},
-  async set(k, v){if(!this.db){this.mem.set(k, v); return} return this.req('readwrite', s => s.put(v, k))},
-  async del(k){if(!this.db){this.mem.delete(k); return} return this.req('readwrite', s => s.delete(k))},
-  async all(prefix){if(!this.db) return [...this.mem].filter(([k]) => k.startsWith(prefix)).map(([, v]) => v); return (await this.req('readonly', s => s.getAll(IDBKeyRange.bound(prefix, prefix + '\uffff')))) || []},
+  db: null, ok: false, mem: new Map(), warned: 0,
+  // iPadOS can drop a Home Screen app's database connection after the app sleeps; writes then fail without a sound.
+  // So every failed request reopens the database and tries once more, and a write that still fails is reported.
+  open(){return new Promise(res => {try{const r = indexedDB.open('whiteboard', 1); r.onupgradeneeded = () => r.result.createObjectStore('kv');
+    r.onsuccess = () => {const d = r.result; this.db = d; this.ok = true; d.onclose = () => {if(this.db === d) this.db = null}; d.onversionchange = () => {d.close(); if(this.db === d) this.db = null}; res(true)};
+    r.onerror = () => res(false); r.onblocked = () => res(false)}catch{res(false)}})},
+  run(mode, f){return new Promise((res, rej) => {try{const tx = this.db.transaction('kv', mode), q = f(tx.objectStore('kv')); tx.oncomplete = () => res(q.result); tx.onerror = tx.onabort = () => rej(tx.error || new Error('transaction failed'))}catch(e){rej(e)}})},
+  async req(mode, f){
+    for(let a = 0; a < 3; a++){
+      if(!this.db){await this.open(); if(!this.db){await sleep(150 * (a + 1)); continue}}
+      try{return await this.run(mode, f)}catch(e){console.warn('idb', e); try{this.db.close()}catch{} this.db = null}
+    }
+    if(mode === 'readwrite') this.fail(); return undefined},
+  fail(){setSync('Couldn\u2019t save on this iPad just now'); if(Date.now() - this.warned > 20000){this.warned = Date.now(); toast('Couldn\u2019t save on this iPad just now. A spare copy was kept; use Back up to be safe.', 5000)}},
+  async get(k){if(!this.ok) return this.mem.get(k); return this.req('readonly', s => s.get(k))},
+  async set(k, v){if(!this.ok){this.mem.set(k, v); return} return this.req('readwrite', s => s.put(v, k))},
+  async del(k){if(!this.ok){this.mem.delete(k); return} return this.req('readwrite', s => s.delete(k))},
+  async all(prefix){if(!this.ok) return [...this.mem].filter(([k]) => k.startsWith(prefix)).map(([, v]) => v); return (await this.req('readonly', s => s.getAll(IDBKeyRange.bound(prefix, prefix + '\uffff')))) || []},
+  async keys(prefix){if(!this.ok) return [...this.mem.keys()].filter(k => k.startsWith(prefix)); return (await this.req('readonly', s => s.getAllKeys(IDBKeyRange.bound(prefix, prefix + '\uffff')))) || []},
+};
+// A spare copy of every board in localStorage (without its thumbnail), so a board survives even if a database write was lost.
+const spare = {
+  key: id => 'wbk:' + id,
+  put(b){try{localStorage.setItem(this.key(b.id), JSON.stringify({...b, thumb: null}))}catch(e){try{localStorage.removeItem(this.key(b.id))}catch{}}},
+  get(id){try{return JSON.parse(localStorage.getItem(this.key(id)))}catch{return null}},
+  del(id){try{localStorage.removeItem(this.key(id))}catch{}},
+  ids(){const r = []; try{for(let i = 0; i < localStorage.length; i++){const k = localStorage.key(i); if(k && k.startsWith('wbk:')) r.push(k.slice(4))}}catch{} return r},
 };
 
 /* ---------- storage: Claude account (db + assets), when available ---------- */
@@ -1157,22 +1177,25 @@ const cloud = {
   },
 };
 let syncMsg = 'Saved on this device';
-function setSync(m){syncMsg = m; const el = $('#sync'); if(el) el.textContent = m}
+// Where boards are kept matters on iPad: the Home Screen app and a Safari tab each have their own, separate boards.
+const WHERE = window.claude ? '' : (matchMedia('(display-mode: standalone)').matches || navigator.standalone) ? 'Home Screen app' : 'Safari tab (its boards are separate from the Home Screen app)';
+function setSync(m){syncMsg = m; const el = $('#sync'); if(el) el.textContent = m + (WHERE ? ' \u00b7 ' + metas.size + ' board' + (metas.size === 1 ? '' : 's') + ' \u00b7 ' + WHERE : '')}
 
 const metas = new Map(); // id -> {id,name,updated,created,thumb,src,synced}
 const store = {
   async saveBoard(b){
     const meta = {id: b.id, name: b.name, created: b.created, updated: b.updated, thumb: b.thumb, synced: metas.get(b.id)?.synced || false, src: 'local'};
     metas.set(b.id, meta);
+    if(b.id !== 'viewer') spare.put(b);
     await idb.set('board:' + b.id, b); await idb.set('meta:' + b.id, meta);
     if(cloud.ok) queueCloud(b);
   },
   async loadBoard(id){
     const m = metas.get(id);
     if(m && m.src === 'cloud' && cloud.ok){try{const b = await cloud.load(id); if(b){await idb.set('board:' + id, b); const lm = {...m, src: 'local', synced: true}; metas.set(id, lm); await idb.set('meta:' + id, lm); return b}}catch(e){console.warn(e)}}
-    return await idb.get('board:' + id);
+    return (await idb.get('board:' + id)) || spare.get(id);
   },
-  async delBoard(id){metas.delete(id); await idb.del('board:' + id); await idb.del('meta:' + id); if(cloud.ok){try{await cloud.del(id)}catch(e){console.warn(e)}}},
+  async delBoard(id){metas.delete(id); spare.del(id); await idb.del('board:' + id); await idb.del('meta:' + id); if(cloud.ok){try{await cloud.del(id)}catch(e){console.warn(e)}}},
   async putSections(){
     await idb.set('settings:sections', secNames);
     if(cloud.ok){try{await cloud.db.doc('data/users/' + cloud.uid + '/settings').set({sections: secNames.names, sectionsUpdated: secNames.updated})}catch(e){console.warn(e)}}
@@ -1242,6 +1265,7 @@ let renaming = null, arming = null;
 const IC_DUP = '<svg viewBox="0 0 24 24"><rect x="8.5" y="8.5" width="11" height="11" rx="2"/><path d="M15.5 8.5V6.5a2 2 0 0 0-2-2h-7a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h2"/></svg>';
 const IC_EDIT = '<svg viewBox="0 0 24 24"><path d="M4 20l4.2-1L19 8.2a2.1 2.1 0 0 0-3-3L5.2 16z"/></svg>', IC_DEL = '<svg viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>';
 function renderBoards(){
+  setSync(syncMsg);
   const list = recent(), cur = board && !board.fresh ? board.id : null;
   const showCur = board && board.fresh ? [{id: board.id, name: board.name, updated: board.updated, thumb: null, fresh: true}] : [];
   const all = [...showCur, ...list];
@@ -1298,7 +1322,7 @@ async function connectCloud(){
     const cm = new Map(list.map(c => [c.id, c]));
     for(const c of list){cloud.n.set(c.id, c.n || 0); const l = metas.get(c.id); if(!l || c.updated > l.updated) metas.set(c.id, {id: c.id, name: c.name, created: c.created, updated: c.updated, thumb: c.thumb, src: 'cloud', synced: true})}
     if(!cache) for(const m of [...metas.values()]){const c = cm.get(m.id);
-      if(!c && m.synced){if(!(board && board.id === m.id && edits)){metas.delete(m.id); idb.del('board:' + m.id); idb.del('meta:' + m.id)}}
+      if(!c && m.synced){if(!(board && board.id === m.id && edits)){metas.delete(m.id); spare.del(m.id); idb.del('board:' + m.id); idb.del('meta:' + m.id)}}
       else if(!c || m.updated > c.updated){const b = await idb.get('board:' + m.id); if(b) queueCloud(b)}}
     if(board && !edits && !dirty){
       if(board.fresh && metas.size){const r = recent(); const pick = r.find(m => m.id === LS.get('last')) || r[0]; await openBoardForce(pick.id)}
@@ -1624,6 +1648,13 @@ $('#pImg').onclick = () => prezImage(); $('#pSw').onclick = () => switchBoard();
 $('#swBtn').onclick = () => switchBoard(); $('#pGif').onclick = () => prezGif(); $('#pX').onclick = () => closePrez();
 
 /* ---------- boot ---------- */
+// Bring back any board whose list entry went missing: from its stored copy, or from the spare copy in localStorage.
+async function recoverBoards(){let n = 0;
+  for(const k of await idb.keys('board:')){const id = k.slice(6); if(metas.has(id) || id === 'viewer') continue; const b = await idb.get(k); if(b && b.id){await store.saveBoard(b); n++}}
+  for(const id of spare.ids()){const b = spare.get(id); if(!b || !b.id){spare.del(id); continue} const m = metas.get(id);
+    if(!m || (+b.updated || 0) > (+m.updated || 0)){await store.saveBoard(b); n++}}
+  if(n) console.info('recovered boards', n); return n}
+
 async function boot(){
   try{document.fonts.load('700 40px "WB Hand"').then(() => redraw())}catch{}
   if(VIEWER){startViewer(); return}
@@ -1631,8 +1662,10 @@ async function boot(){
   if(!COLORS.includes(st.color) && !/^#[0-9a-f]{6}$/i.test(st.color)) st.color = '#1d1d1f';
   if(!['move','pen','eraser','rect','ellipse','line','text'].includes(st.tool)) st.tool = 'pen';
   resize(); updUI();
-  const ok = await idb.open(); if(!ok) setSync('This browser can\u2019t save boards on this device');
+  let ok = false; for(let a = 0; a < 3 && !ok; a++){ok = await Promise.race([idb.open(), sleep(3000).then(() => false)]); if(!ok) await sleep(300)}   // iPadOS sometimes fails or stalls the first open
+  if(!ok) setSync('This browser can\u2019t save boards on this device');
   for(const m of await idb.all('meta:')) metas.set(m.id, m);
+  await recoverBoards();
   {const sn = await idb.get('settings:sections'); if(sn && Array.isArray(sn.names) && sn.names.length === SECS) secNames = sn}
   shapes = (await idb.all('shape:')).map(x => (x.created ||= x.updated, x)).sort((a, b) => a.created - b.created);
   updUI();
