@@ -1240,7 +1240,8 @@ function show(b){
   updUndo(); redraw();
 }
 async function newBoard(){await flush(); const t = Date.now(), T = board ? board.title : LS.get('lastTitle', null);
-  show({id: 'b' + rid(), name: nameFor(), created: t, updated: t, bg: 'grid', items: [], fresh: true, title: T && (T.t || T.s) ? {t: T.t || '', s: T.s || ''} : null})}
+  show({id: 'b' + rid(), name: nameFor(), created: t, updated: t, bg: 'grid', items: [], fresh: true, title: T && (T.t || T.s) ? {t: T.t || '', s: T.s || ''} : null});
+  dirty = true; await saveNow()}   // saved right away, so a new board is always listed, even before anything is drawn
 async function openBoard(id){if(board && board.id === id) return; await flush(); const b = await store.loadBoard(id); if(!b){toast('Couldn\u2019t open that board.'); return} show(b)}
 const recent = () => [...metas.values()].sort((a, b) => b.updated - a.updated);
 
