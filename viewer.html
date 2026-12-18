@@ -332,13 +332,13 @@ function drawItem(c, it){
 // (and its label) and each text cut out of it, so a line passes behind an object instead of through it.
 let lineLayer = null;
 function drawItems(c, list, skip){
-  let k = 0; while(k < list.length && (list[k].t === 'p' || list[k].t === 'l')) k++;
-  const keep = i => !(skip && skip(i)), under = list.slice(0, k).filter(keep), rest = list.slice(k).filter(keep);
+  const keep = i => !(skip && skip(i)), isL = i => i.t === 'p' || i.t === 'l';
+  const under = list.filter(i => isL(i) && keep(i)), rest = list.filter(i => !isL(i) && keep(i));   // every line goes under every object
   const cover = rest.filter(i => i.t === 'i' || i.t === 't');
-  if(!under.length || !cover.length){for(const it of under) drawItem(c, it); for(const it of rest) drawItem(c, it); return}
+  if(!under.length || !cover.length || !c.getTransform){for(const it of under) drawItem(c, it); for(const it of rest) drawItem(c, it); return}
   const cv = c.canvas; if(!lineLayer) lineLayer = document.createElement('canvas');
   if(lineLayer.width !== cv.width || lineLayer.height !== cv.height){lineLayer.width = cv.width; lineLayer.height = cv.height}
-  const L = lineLayer.getContext('2d'), m = c.getTransform();
+  const L = lineLayer.getContext('2d'), m = c.getTransform(); if(!L){for(const it of under) drawItem(c, it); for(const it of rest) drawItem(c, it); return}
   L.setTransform(1, 0, 0, 1, 0, 0); L.clearRect(0, 0, cv.width, cv.height); L.setTransform(m);
   for(const it of under) drawItem(L, it);
   L.globalCompositeOperation = 'destination-out'; L.setLineDash([]); L.fillStyle = '#000';
@@ -1200,8 +1200,9 @@ const cloud = {
 };
 let syncMsg = 'Saved on this device';
 // Where boards are kept matters on iPad: the Home Screen app and a Safari tab each have their own, separate boards.
+const APPV = 'v25';
 const WHERE = window.claude ? '' : (matchMedia('(display-mode: standalone)').matches || navigator.standalone) ? 'Home Screen app' : 'Safari tab (its boards are separate from the Home Screen app)';
-function setSync(m){syncMsg = m; const el = $('#sync'); if(el) el.textContent = m + (WHERE ? ' \u00b7 ' + metas.size + ' board' + (metas.size === 1 ? '' : 's') + ' \u00b7 ' + WHERE : '')}
+function setSync(m){syncMsg = m; const el = $('#sync'); if(el) el.textContent = m + (WHERE ? ' \u00b7 ' + metas.size + ' board' + (metas.size === 1 ? '' : 's') + ' \u00b7 ' + WHERE + ' \u00b7 ' + APPV : '')}
 
 const metas = new Map(); // id -> {id,name,updated,created,thumb,src,synced}
 const store = {
