@@ -211,7 +211,7 @@ body.viewer #pbar{display:none}
 </div></div>
 <input type="file" id="file" accept="image/png" multiple hidden>
 <input type="file" id="restoreFile" accept=".json,application/json" hidden>
-<div id="prez" hidden><canvas id="prezCv"></canvas><div id="pbar"><div class="seg"><button data-pm="2d">2D</button><button data-pm="3d">3D</button></div><button id="pImg">Image</button><button id="pGif">GIF</button><button id="pX" aria-label="Close">Close</button></div></div>
+<div id="prez" hidden><canvas id="prezCv"></canvas><div id="pbar"><div class="seg"><button data-pm="2d">2D</button><button data-pm="3d">3D</button></div><button id="pFs">Full screen</button><button id="pImg">Image</button><button id="pGif">GIF</button><button id="pX" aria-label="Close">Close</button></div></div>
 <div id="toast" role="status"></div>
 
 <script>/* gifenc 1.0.3 (MIT, Matt DesLauriers) */
@@ -1472,8 +1472,8 @@ function renderPrez(c, Wd, Hd, t, m, yaw){
     c.shadowBlur = 0};
   const B = prezBounds();
   if(!B){c.font = '500 20px ' + FONT; c.textAlign = 'center'; c.fillStyle = 'rgba(255,255,255,.6)'; c.fillText('Draw something on the board to see it here.', Wd / 2, Hd / 2); drawT(); c.restore(); return}
-  const pad = Math.min(Wd, Hd) * .08, avail = {x: pad, y: top, w: Wd - pad * 2, h: Hd - top - pad};
-  let s = Math.min(avail.w / B.w, avail.h / B.h, 3) * (1 - .22 * m);
+  const pad = Math.min(Wd, Hd) * .045, avail = {x: pad, y: top, w: Wd - pad * 2, h: Hd - top - pad};
+  let s = Math.min(avail.w / B.w, avail.h / B.h, 5) * (1 - .22 * m);
   const cx = B.x + B.w / 2, cy = B.y + B.h / 2, SX = avail.x + avail.w / 2, SY = avail.y + avail.h / 2 + m * avail.h * .12;
   const tilt = m * .74, ct = Math.cos(tilt), stl = Math.sin(tilt), cy_ = Math.cos(yaw), sy_ = Math.sin(yaw), F = Math.max(Wd, Hd) * 1.25;
   const P = (x, y, z = 0) => {const u0 = (x - cx) * s, v0 = (y - cy) * s, u = u0 * cy_ - v0 * sy_, v = u0 * sy_ + v0 * cy_;
@@ -1588,9 +1588,19 @@ async function prezGif(){
   }catch(e){console.warn(e); toast('Couldn\u2019t make the GIF.')}
   finally{prez.busy = false; btn.textContent = 'GIF'}
 }
-$('#playBtn').onclick = () => openPrez(prez.target ? '3d' : '2d');
+$('#playBtn').onclick = () => {openPrez(prez.target ? '3d' : '2d'); if(LS.get('prezFs', false)) prezFs(true); prezFsLabel()};
 $('#prez').addEventListener('pointerdown', prezUi); $('#prez').addEventListener('pointermove', prezUi);
 $('#prez').querySelectorAll('[data-pm]').forEach(b => b.onclick = () => openPrez(b.dataset.pm));
+async function prezFs(on){
+  const el = document.documentElement, req = el.requestFullscreen || el.webkitRequestFullscreen, ex = document.exitFullscreen || document.webkitExitFullscreen;
+  if(!on){if(fsEl()) try{await ex.call(document)}catch{} return}
+  if(fsEl()) return;
+  try{if(!req || !(document.fullscreenEnabled || document.webkitFullscreenEnabled)) throw 0; await req.call(el)}
+  catch{toast('Full screen isn\u2019t allowed in this view. The Home Screen app already uses the whole screen.', 5000)}
+}
+const prezFsLabel = () => {const b = $('#pFs'); if(b) b.textContent = fsEl() ? 'Exit full screen' : 'Full screen'};
+$('#pFs').onclick = () => {const on = !fsEl(); LS.set('prezFs', on); prezFs(on)};
+document.addEventListener('fullscreenchange', prezFsLabel); document.addEventListener('webkitfullscreenchange', prezFsLabel);
 $('#pImg').onclick = () => prezImage(); $('#pGif').onclick = () => prezGif(); $('#pX').onclick = () => closePrez();
 
 /* ---------- boot ---------- */
