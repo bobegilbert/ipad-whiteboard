@@ -501,7 +501,7 @@ function startAction(e){
   else if(tool === 'text'){}
   else if(tool === 'line'){a.preview = {t: 'l', c: st.color, w: st.size, ...(st.dash ? {d: 1} : {}), x1: w.x, y1: w.y, x2: w.x, y2: w.y}}
   else if(tool === 'stamp'){if(!st.stamp || !shapes.find(s => s.id === st.stamp && !s.hidden)){openStamps(); return}
-    const s = shapes.find(s => s.id === st.stamp); a.ratio = s.h / s.w; a.preview = {t: 'i', s: s.id, x: w.x, y: w.y, w: 0, h: 0}}
+    const s = shapes.find(s => s.id === st.stamp); a.ratio = s.h / s.w; a.preview = {t: 'i', s: s.id, x: w.x, y: w.y, w: 0, h: 0, ...(s.trim ? {tr: 1} : {})}}
   else if(tool === 'move'){
     const s = selItem();
     if(s){const b = bbox(s), hx = (b.x + b.w) * view.z + view.x + 4, hy = (b.y + b.h) * view.z + view.y + 4;
@@ -837,7 +837,7 @@ function saveLbl(){
 }
 $('#file').onchange = async e => {
   const files = [...e.target.files]; e.target.value = ''; let n = 0, last = null;
-  for(const f of files){try{const s = await importPng(f); s.sec = importSec; shapes.push(s); n++; last = s; await store.putShape(s)}catch(err){console.warn(err); toast('Couldn\u2019t read ' + f.name)}}
+  for(const f of files){try{const s = await importPng(f); s.sec = importSec; await trimShape(s); shapes.push(s); n++; last = s; await store.putShape(s)}catch(err){console.warn(err); toast('Couldn\u2019t read ' + f.name)}}
   if(n) toast(n === 1 ? 'Shape added.' : n + ' shapes added.');
   stampEdit = false; openStamps(true);
 };
@@ -848,7 +848,7 @@ function placeShape(id){
   let x = r1(c.x - w / 2), y = r1(c.y - h / 2); const step = 24 / view.z;
   while(items.some(i => i.t === 'i' && Math.abs(i.x - x) < 2 && Math.abs(i.y - y) < 2)){x = r1(x + step); y = r1(y + step)}
   if(snapOn()){x = gsnap(x); y = gsnap(y)}
-  const n = {id: rid(), t: 'i', s: id, x, y, w, h}; if(s.label) n.label = s.label;
+  const n = {id: rid(), t: 'i', s: id, x, y, w, h}; if(s.label) n.label = s.label; if(s.trim) n.tr = 1;
   setTool('move'); sel = n.id; commit([...items, n]); renderStampBtn();
 }
 let shapesSeq = 0;
@@ -859,6 +859,35 @@ function importPng(f){return new Promise((res, rej) => {
     res({id: 's' + rid(), name: f.name.replace(/\.png$/i, ''), w, h, src: c.toDataURL('image/png'), created: Date.now() + shapesSeq++, updated: Date.now()})};
   im.onerror = () => {URL.revokeObjectURL(url); rej(new Error('bad image'))}; im.src = url;
 })}
+// Trim the empty (transparent or white) border around a custom shape, so shapes line up by what you can see.
+// s.trim records the kept part as fractions of the old image, so shapes already on boards can be adjusted to match.
+async function trimShape(s){
+  if(s.trim || !s.src) return false;
+  let im; try{im = await new Promise((res, rej) => {const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = s.src})}catch{return false}
+  const W0 = im.naturalWidth, H0 = im.naturalHeight; if(!W0 || !H0) return false;
+  const c = document.createElement('canvas'); c.width = W0; c.height = H0; const x = c.getContext('2d', {willReadFrequently: true}); x.drawImage(im, 0, 0);
+  let d; try{d = x.getImageData(0, 0, W0, H0).data}catch{return false}
+  let a = W0, b = H0, cc = -1, dd = -1;
+  for(let yy = 0; yy < H0; yy++) for(let xx = 0; xx < W0; xx++){const k = (yy * W0 + xx) * 4;
+    if(d[k + 3] > 24 && !(d[k] > 240 && d[k + 1] > 240 && d[k + 2] > 240)){if(xx < a) a = xx; if(xx > cc) cc = xx; if(yy < b) b = yy; if(yy > dd) dd = yy}}
+  if(cc < 0){s.trim = {x: 0, y: 0, w: 1, h: 1}; return true}
+  const pad = Math.round(Math.max(W0, H0) * .01); a = Math.max(0, a - pad); b = Math.max(0, b - pad); cc = Math.min(W0 - 1, cc + pad); dd = Math.min(H0 - 1, dd + pad);
+  const tw = cc - a + 1, th = dd - b + 1;
+  if(tw > W0 * .97 && th > H0 * .97){s.trim = {x: 0, y: 0, w: 1, h: 1}; return true}
+  const o = document.createElement('canvas'); o.width = tw; o.height = th; o.getContext('2d').drawImage(c, a, b, tw, th, 0, 0, tw, th);
+  s.trim = {x: a / W0, y: b / H0, w: tw / W0, h: th / H0};
+  s.src = o.toDataURL('image/png'); s.w = Math.max(1, Math.round(s.w * s.trim.w)); s.h = Math.max(1, Math.round(s.h * s.trim.h));
+  delete s.asset; s.synced = false; s.updated = Date.now(); imgs.delete(s.id); return true;
+}
+async function trimAll(){for(const s of shapes) if(!s.trim && !s.hidden){try{if(await trimShape(s)) await store.putShape(s)}catch(e){console.warn(e)}}}
+// Shapes placed before trimming keep their look: their box shrinks to the visible part.
+function fitTrimmed(list){
+  let any = false;
+  const out = list.map(it => {if(it.t !== 'i' || it.tr) return it; const s = shapes.find(x => x.id === it.s); if(!s || !s.trim) return it; any = true;
+    const t = s.trim; return {...it, x: r1(it.x + t.x * it.w), y: r1(it.y + t.y * it.h), w: r1(it.w * t.w), h: r1(it.h * t.h), tr: 1}});
+  return any ? out : null;
+}
+async function trimAndRefit(){await trimAll(); if(!board) return; const f = fitTrimmed(items); if(f){items = f; board.items = f; changed(); redraw()} renderStampBtn()}
 async function hideShape(id){const s = shapes.find(s => s.id === id); if(!s) return; s.hidden = true; s.updated = Date.now(); if(st.stamp === id){st.stamp = null; LS.set('tool', st)}
   await store.putShape(s); renderStampBtn(); openStamps(true)}
 
@@ -956,7 +985,7 @@ async function backup(){
   const boards = [];
   for(const m of recent()){const b = await store.loadBoard(m.id); if(b) boards.push({id: b.id, name: b.name, created: b.created, updated: b.updated, bg: b.bg, title: b.title || null, view: b.view, items: b.items})}
   const shp = [];
-  for(const x of shapes){const src = await srcToData(x.src); if(src) shp.push({id: x.id, name: x.name, label: x.label || '', sec: secOf(x), w: x.w, h: x.h, src, hidden: !!x.hidden, created: x.created, updated: x.updated})}
+  for(const x of shapes){const src = await srcToData(x.src); if(src) shp.push({id: x.id, name: x.name, label: x.label || '', sec: secOf(x), w: x.w, h: x.h, src, trim: x.trim || null, hidden: !!x.hidden, created: x.created, updated: x.updated})}
   const d = new Date(), stamp = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
   const blob = new Blob([JSON.stringify({app: 'whiteboard', v: 1, saved: Date.now(), boards, shapes: shp, sections: secNames})], {type: 'application/json'});
   const r = await saveFile('whiteboard-backup-' + stamp + '.json', blob, 'application/json');
@@ -967,7 +996,7 @@ $('#restoreFile').onchange = async e => {
   const f = e.target.files[0]; e.target.value = ''; if(!f) return;
   let data; try{data = JSON.parse(await f.text())}catch{toast('That file isn\u2019t a whiteboard backup.'); return}
   if(!data || !['whiteboard', 'whiteboard-library'].includes(data.app)){toast('That file isn\u2019t a whiteboard backup.'); return}
-  const {nb, ns} = await mergeData(data);
+  const {nb, ns} = await mergeData(data); await trimAndRefit();
   toast(nb || ns ? 'Restored ' + nb + (nb === 1 ? ' board' : ' boards') + ' and ' + ns + (ns === 1 ? ' shape.' : ' shapes.') : 'Everything in that backup is already here.');
   if(!$('#shade').hidden) renderBoards();
 };
@@ -980,7 +1009,7 @@ async function mergeData(data, seen){
     const have = shapes.find(s => s.id === x.id);
     if(seen){if(have || seen.has(x.id)){seen.add(x.id); continue} seen.add(x.id)}
     if(have){if((+x.updated || 0) > (have.updated || 0)){have.label = String(x.label || ''); if(+x.created) have.created = +x.created; have.sec = [0, 1, 2].includes(x.sec) ? x.sec : 0; have.hidden = !!x.hidden; have.updated = +x.updated; await store.putShape(have); ns++} continue}
-    const s = {id: x.id, name: String(x.name || ''), label: String(x.label || ''), sec: [0, 1, 2].includes(x.sec) ? x.sec : 0, w: +x.w || 100, h: +x.h || 100, src: x.src, hidden: !!x.hidden, created: +x.created || Date.now(), updated: +x.updated || Date.now()};
+    const s = {id: x.id, name: String(x.name || ''), label: String(x.label || ''), sec: [0, 1, 2].includes(x.sec) ? x.sec : 0, w: +x.w || 100, h: +x.h || 100, src: x.src, ...(x.trim && isFinite(x.trim.w) ? {trim: {x: +x.trim.x || 0, y: +x.trim.y || 0, w: +x.trim.w || 1, h: +x.trim.h || 1}} : {}), hidden: !!x.hidden, created: +x.created || Date.now(), updated: +x.updated || Date.now()};
     shapes.push(s); await store.putShape(s); ns++;
   }
   shapes.sort((a, b) => a.created - b.created);
@@ -1010,7 +1039,7 @@ async function loadLibrary(){
 }
 async function saveLibrary(){
   const shp = [];
-  for(const x of shapes){if(x.hidden) continue; const src = await srcToData(x.src); if(src) shp.push({id: x.id, name: x.name, label: x.label || '', sec: secOf(x), w: x.w, h: x.h, src, created: x.created, updated: x.updated})}
+  for(const x of shapes){if(x.hidden) continue; const src = await srcToData(x.src); if(src) shp.push({id: x.id, name: x.name, label: x.label || '', sec: secOf(x), w: x.w, h: x.h, src, trim: x.trim || null, created: x.created, updated: x.updated})}
   if(!shp.length){toast('There are no shapes to save yet.'); return}
   const blob = new Blob([JSON.stringify({app: 'whiteboard-library', v: 1, saved: Date.now(), sections: secNames, shapes: shp})], {type: 'application/json'});
   const r = await saveFile('library.json', blob, 'application/json');
@@ -1096,7 +1125,7 @@ const cloud = {
   },
   async del(id){const ref = this.col().doc(id); const ps = await ref.collection('parts').get(); await ref.delete(); for(const d of ps.docs) await ref.collection('parts').doc(d.id).delete()},
   async putShape(s){
-    const doc = {name: s.name, sec: secOf(s), label: s.label || '', created: s.created || s.updated, w: s.w, h: s.h, hidden: !!s.hidden, updated: s.updated};
+    const doc = {name: s.name, sec: secOf(s), label: s.label || '', created: s.created || s.updated, w: s.w, h: s.h, hidden: !!s.hidden, updated: s.updated, trim: s.trim || null};
     if(!s.asset && !s.hidden && this.assets && s.src.startsWith('data:')){
       const bin = atob(s.src.split(',')[1]), u = new Uint8Array(bin.length); for(let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
       const r = await this.assets.upload(new Blob([u], {type: 'image/png'})); s.asset = r.id;
@@ -1127,8 +1156,8 @@ const store = {
     if(cloud.ok){try{await cloud.db.doc('data/users/' + cloud.uid + '/settings').set({sections: secNames.names, sectionsUpdated: secNames.updated})}catch(e){console.warn(e)}}
   },
   async putShape(s){
-    const {id, name, label, sec, w, h, src, asset, hidden, created, updated} = s;
-    await idb.set('shape:' + id, {id, name, label, sec, w, h, src, asset, hidden, created, updated, synced: s.synced});
+    const {id, name, label, sec, w, h, src, asset, hidden, created, updated, trim} = s;
+    await idb.set('shape:' + id, {id, name, label, sec, w, h, src, asset, hidden, created, updated, trim, synced: s.synced});
     if(cloud.ok){try{await cloud.putShape(s); s.synced = true; await idb.set('shape:' + id, {...s})}catch(e){console.warn(e); setSync('Saved on this device (account sync failed for a shape)')}}
   },
 };
@@ -1156,6 +1185,7 @@ function nameFor(){const d = new Date(); return 'Board ' + d.toLocaleDateString(
 async function flush(){clearTimeout(saveT); await saveNow()}
 function show(b){
   if(editing){editing = null; ta.hidden = true}
+  {const f = fitTrimmed(b.items || []); if(f){b.items = f; if(!b.fresh && b.id !== 'viewer') idb.set('board:' + b.id, b)}}
   board = b; items = b.items || []; b.items = items; undoS = []; redoS = []; clearSel(); hidden = new Set(); action = null; edits = 0;
   Object.assign(view, b.view && isFinite(b.view.z) ? b.view : {x: 0, y: 0, z: 1}); LS.set('last', b.id);
   updUndo(); redraw();
@@ -1214,9 +1244,9 @@ async function connectCloud(){
     // shapes
     const byId = new Map(shapes.map(s => [s.id, s]));
     for(const c of cs){const l = byId.get(c.id);
-      if(!l){const s = {id: c.id, name: c.name, label: c.label || '', sec: c.sec || 0, created: c.created || c.updated, w: c.w, h: c.h, asset: c.asset, src: c.asset ? '/_blob/' + c.asset : (c.src || ''), hidden: c.hidden, updated: c.updated, synced: true}; if(s.src){shapes.push(s); idb.set('shape:' + s.id, s)}}
+      if(!l){const s = {id: c.id, name: c.name, label: c.label || '', sec: c.sec || 0, created: c.created || c.updated, w: c.w, h: c.h, ...(c.trim ? {trim: c.trim} : {}), asset: c.asset, src: c.asset ? '/_blob/' + c.asset : (c.src || ''), hidden: c.hidden, updated: c.updated, synced: true}; if(s.src){shapes.push(s); idb.set('shape:' + s.id, s)}}
       else if(c.updated > l.updated){l.hidden = c.hidden; if(c.created) l.created = c.created; l.name = c.name; l.label = c.label || ''; l.sec = c.sec || 0; l.updated = c.updated; idb.set('shape:' + l.id, l)}}
-    shapes.sort((a, b) => a.created - b.created);
+    shapes.sort((a, b) => a.created - b.created); trimAndRefit();
     try{const sd = await cloud.db.doc('data/users/' + uid + '/settings').get(); const d = sd.exists ? sd.data() : null;
       if(d && Array.isArray(d.sections) && (d.sectionsUpdated || 0) > secNames.updated){secNames = {names: d.sections.slice(0, SECS).map(String), updated: d.sectionsUpdated}; while(secNames.names.length < SECS) secNames.names.push('Section ' + (secNames.names.length + 1)); idb.set('settings:sections', secNames)}
       else if(secNames.updated && (!d || (d.sectionsUpdated || 0) < secNames.updated)) store.putSections()}catch(e){console.warn(e)}
@@ -1402,6 +1432,7 @@ async function boot(){
   updUI();
   try{navigator.storage && navigator.storage.persist && navigator.storage.persist()}catch{}
   if(ok) await Promise.race([loadLibrary(), sleep(4000)]).catch(() => {});
+  await Promise.race([trimAll(), sleep(6000)]).catch(() => {});
   const r = recent(), last = r.find(m => m.id === LS.get('last')) || r[0];
   if(last){const b = await idb.get('board:' + last.id); if(b) show(b); else await newBoard()} else await newBoard();
   connectCloud();
