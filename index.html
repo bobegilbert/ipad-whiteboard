@@ -150,6 +150,8 @@ body.viewer #stage{pointer-events:none}
 #selbar[hidden]{display:none}
 #selbar button{border:0;background:none;color:#fff;padding:8px 12px;border-radius:8px;font-size:14px;min-height:38px}
 #selbar button:hover{background:var(--dock2)}
+#selN{color:#aab2bf;font-size:13px;align-self:center;padding:0 6px 0 8px}#selN:empty{display:none}
+.b.multi::after{content:"";position:absolute;right:5px;bottom:5px;width:8px;height:8px;border:1.5px dashed currentColor;border-radius:2px}
 #toast{position:fixed;z-index:50;left:50%;top:calc(16px + env(safe-area-inset-top));transform:translate(-50%,-140%);opacity:0;visibility:hidden;background:#14171c;color:#fff;padding:10px 16px;border-radius:12px;font-size:14px;max-width:min(520px,calc(100vw - 32px));text-align:center;transition:transform .25s;pointer-events:none}
 #toast.show{transform:translate(-50%,0);opacity:1;visibility:visible}
 @media (prefers-reduced-motion:reduce){#toast,#dock{transition:none}}
@@ -184,7 +186,7 @@ body.viewer #stage{pointer-events:none}
 <button id="peek" hidden aria-label="Show toolbar" title="Show toolbar"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
 <div id="pop" class="pop" hidden></div>
 <textarea id="ta" hidden spellcheck="false" autocapitalize="sentences" aria-label="Text"></textarea>
-<div id="selbar" hidden><button id="selLabel">Label</button><button id="selDup">Duplicate</button><button id="selFront">Bring to front</button><button id="selDel">Delete</button></div>
+<div id="selbar" hidden><span id="selN"></span><button id="selLabel">Label</button><button id="selDup">Duplicate</button><button id="selFront">Bring to front</button><button id="selDel">Delete</button></div>
 <div id="shade" hidden><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="bt">
   <header><h2 id="bt">Boards</h2><button class="btn" id="newBoard">New board</button><button class="btn ghost" id="closeBoards">Done</button></header>
   <div class="sync" id="sync">Saved on this device</div>
@@ -216,7 +218,7 @@ const view = {x: 0, y: 0, z: 1};
 let board = null, items = [];
 const st = Object.assign({tool: 'pen', color: '#1d1d1f', size: 4, stamp: null}, LS.get('tool', {}));
 let undoS = [], redoS = [];
-let hidden = new Set(), sel = null, action = null, gest = null, penSeen = false;
+let hidden = new Set(), sel = null, msel = new Set(), action = null, gest = null, penSeen = false;
 const ptrs = new Map();
 let shapes = [];
 const imgs = new Map();
@@ -323,7 +325,11 @@ function renderLive(){
   const c = lctx; c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, W, H); c.setLineDash([]);
   c.setTransform(dpr * view.z, 0, 0, dpr * view.z, dpr * view.x, dpr * view.y);
   if(action && action.preview) drawItem(c, action.preview);
+  if(action && action.previews) for(const p of action.previews) drawItem(c, p);
   c.setLineDash([]);
+  if(action && action.marq){const m = norm({...action.marq}); c.setTransform(dpr, 0, 0, dpr, 0, 0);
+    c.fillStyle = 'rgba(47,107,255,.08)'; c.strokeStyle = '#2f6bff'; c.lineWidth = 1.2; c.setLineDash([5, 4]);
+    c.fillRect(m.x * view.z + view.x, m.y * view.z + view.y, m.w * view.z, m.h * view.z); c.strokeRect(m.x * view.z + view.x, m.y * view.z + view.y, m.w * view.z, m.h * view.z); c.setLineDash([])}
   if(action && action.type === 'eraser' && action.cur){c.setTransform(dpr, 0, 0, dpr, 0, 0); c.beginPath(); c.arc(action.cur.sx, action.cur.sy, eraseR(), 0, 7); c.strokeStyle = 'rgba(0,0,0,.35)'; c.lineWidth = 1.5; c.stroke(); c.fillStyle = 'rgba(0,0,0,.04)'; c.fill()}
   const s = selItem();
   if(s){const b = bbox(s); c.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -331,6 +337,15 @@ function renderLive(){
     c.strokeStyle = '#2f6bff'; c.lineWidth = 1.5; c.setLineDash([5, 4]); c.strokeRect(x - 4, y - 4, w + 8, h + 8); c.setLineDash([]);
     c.fillStyle = '#fff'; c.beginPath(); c.arc(x + w + 4, y + h + 4, 9, 0, 7); c.fill(); c.stroke();
     placeSelbar(x - 4, y - 4, w + 8);
+  } else if(msel.size){
+    const list = action && action.mode === 'group' ? action.previews : selItems();
+    if(!list.length){$('#selbar').hidden = true; return}
+    c.setTransform(dpr, 0, 0, dpr, 0, 0); c.strokeStyle = '#2f6bff'; c.setLineDash([5, 4]);
+    let a = Infinity, b2 = Infinity, cc = -Infinity, d = -Infinity;
+    for(const it of list){const b = bbox(it), x = b.x * view.z + view.x, y = b.y * view.z + view.y, w = b.w * view.z, h = b.h * view.z;
+      c.lineWidth = 1; c.strokeRect(x - 3, y - 3, w + 6, h + 6); a = Math.min(a, x); b2 = Math.min(b2, y); cc = Math.max(cc, x + w); d = Math.max(d, y + h)}
+    c.lineWidth = 1.5; c.strokeRect(a - 8, b2 - 8, cc - a + 16, d - b2 + 16); c.setLineDash([]);
+    placeSelbar(a - 8, b2 - 8, cc - a + 16);
   } else $('#selbar').hidden = true;
 }
 let raf = 0;
@@ -345,13 +360,29 @@ addEventListener('resize', resize);
 
 /* ---------- history ---------- */
 function commit(next){undoS.push(items); if(undoS.length > 150) undoS.shift(); redoS = []; items = next; board.items = items; changed(); redraw(); updUndo()}
-function undo(){if(!undoS.length) return; redoS.push(items); items = undoS.pop(); board.items = items; sel = null; changed(); redraw(); updUndo()}
-function redo(){if(!redoS.length) return; undoS.push(items); items = redoS.pop(); board.items = items; sel = null; changed(); redraw(); updUndo()}
+function undo(){if(!undoS.length) return; redoS.push(items); items = undoS.pop(); board.items = items; clearSel(); changed(); redraw(); updUndo()}
+function redo(){if(!redoS.length) return; undoS.push(items); items = redoS.pop(); board.items = items; clearSel(); changed(); redraw(); updUndo()}
 function updUndo(){$('#undo').disabled = !undoS.length; $('#redo').disabled = !redoS.length}
 
 /* ---------- pointer input ---------- */
 const eraseR = () => Math.max(10, st.size * 1.5);
 const selItem = () => sel && items.find(i => i.id === sel);
+const selIds = () => sel ? [sel] : [...msel];
+function selItems(){const ids = new Set(selIds()); return items.filter(i => ids.has(i.id))}
+function setSel(ids){ids = [...new Set(ids)].filter(id => items.some(i => i.id === id)); if(ids.length === 1){sel = ids[0]; msel = new Set()} else {sel = null; msel = new Set(ids)}}
+function clearSel(){sel = null; msel = new Set()}
+const overlaps = (a, b) => a.x <= b.x + b.w && b.x <= a.x + a.w && a.y <= b.y + b.h && b.y <= a.y + a.h;
+// A custom shape dropped near another one takes on its size, unless it was resized by hand.
+function matchSize(n){
+  let best = null, bd = Infinity;
+  for(const o of items){if(o.t !== 'i' || o.id === n.id) continue;
+    const gx = Math.max(0, o.x - (n.x + n.w), n.x - (o.x + o.w)), gy = Math.max(0, o.y - (n.y + n.h), n.y - (o.y + o.h)), d = Math.hypot(gx, gy);
+    if(d <= Math.max(o.w, o.h) * .75 && d < bd){bd = d; best = o}}
+  if(!best) return n;
+  const k = Math.max(best.w, best.h) / Math.max(n.w, n.h); if(Math.abs(k - 1) < .03) return n;
+  const cx = n.x + n.w / 2, cy = n.y + n.h / 2, w = n.w * k, h = n.h * k;
+  return {...n, w: r1(w), h: r1(h), x: r1(cx - w / 2), y: r1(cy - h / 2)};
+}
 const touches = () => [...ptrs.values()].filter(p => p.type === 'touch');
 function startGesture(){const t = touches(); if(!t.length){gest = null; return}
   const c = cen(t); gest = {c, d: t.length > 1 ? Math.hypot(t[0].x - t[1].x, t[0].y - t[1].y) : 0, v: {...view}}}
@@ -415,8 +446,12 @@ function startAction(e){
     if(s){const b = bbox(s), hx = (b.x + b.w) * view.z + view.x + 4, hy = (b.y + b.h) * view.z + view.y + 4;
       if(Math.hypot(e.clientX - hx, e.clientY - hy) < 22){a.mode = 'resize'; a.orig = s; a.ob = b; hidden = new Set([s.id]); a.preview = s; action = a; redraw(); return}}
     let found = null; for(let i = items.length - 1; i >= 0; i--) if(hit(items[i], w.x, w.y, tol, true)){found = items[i]; break}
-    if(found){a.wasSel = sel === found.id; sel = found.id; a.mode = 'drag'; a.orig = found; a.preview = found; hidden = new Set([found.id])}
-    else {sel = null; a.mode = 'pan'; a.v = {...view}}
+    if(found && (msel.has(found.id) || st.multi)){
+      a.added = !selIds().includes(found.id); if(a.added) setSel([...selIds(), found.id]);
+      a.mode = 'group'; a.pressed = found.id; a.origs = selItems(); a.previews = a.origs; hidden = new Set(selIds())}
+    else if(found){a.wasSel = sel === found.id; sel = found.id; msel = new Set(); a.mode = 'drag'; a.orig = found; a.preview = found; hidden = new Set([found.id])}
+    else if(st.multi){a.mode = 'marq'; a.marq = {x: w.x, y: w.y, w: 0, h: 0}}
+    else {clearSel(); a.mode = 'pan'; a.v = {...view}}
   }
   action = a; redraw();
 }
@@ -431,6 +466,8 @@ function moveAction(e){
   else if(a.type === 'line'){a.preview.x2 = w.x; a.preview.y2 = w.y}
   else if(a.type === 'stamp'){const dx = w.x - a.w0.x; const ww = Math.abs(dx), hh = ww * a.ratio; a.preview.w = ww; a.preview.h = hh; a.preview.x = dx < 0 ? a.w0.x - ww : a.w0.x; a.preview.y = (w.y < a.w0.y) ? a.w0.y - hh : a.w0.y}
   else if(a.mode === 'drag'){a.preview = moved(a.orig, w.x - a.w0.x, w.y - a.w0.y)}
+  else if(a.mode === 'group'){a.previews = a.origs.map(o => moved(o, w.x - a.w0.x, w.y - a.w0.y))}
+  else if(a.mode === 'marq'){a.marq.w = w.x - a.w0.x; a.marq.h = w.y - a.w0.y}
   else if(a.mode === 'resize'){const ob = a.ob; let nw = Math.max(8 / view.z, w.x - ob.x), nh = Math.max(8 / view.z, w.y - ob.y);
     if(a.orig.t === 'i' || a.orig.t === 't' || e.shiftKey){const k = Math.max(nw / ob.w, nh / ob.h); nw = ob.w * k; nh = ob.h * k}
     a.preview = scaled(a.orig, ob, {x: ob.x, y: ob.y, w: nw, h: nh})}
@@ -459,9 +496,15 @@ function endAction(e){
   else if(a.type === 'stamp'){const p = {...a.preview};
     if(tap || p.w * view.z < 12){const s = shapes.find(s => s.id === p.s), k = 200 / view.z / Math.max(s.w, s.h); p.w = s.w * k; p.h = s.h * k; p.x = a.w0.x - p.w / 2; p.y = a.w0.y - p.h / 2}
     p.x = r1(p.x); p.y = r1(p.y); p.w = r1(p.w); p.h = r1(p.h); commit([...items, {id: rid(), ...p}])}
+  else if(a.mode === 'group'){hidden = new Set();
+    if(tap){if(st.multi){if(!a.added) setSel(selIds().filter(id => id !== a.pressed))} else setSel([a.pressed]); redraw(); return}
+    const m = new Map(a.previews.map(p => [p.id, p])); commit(items.map(i => m.get(i.id) || i))}
+  else if(a.mode === 'marq'){const r = norm({...a.marq});
+    if(tap) clearSel(); else setSel(items.filter(i => overlaps(bbox(i), r)).map(i => i.id)); redraw()}
   else if(a.mode === 'drag' || a.mode === 'resize'){hidden = new Set();
     if(tap && a.mode === 'drag'){redraw(); if(a.wasSel && a.orig.t === 't') startText(null, a.orig); else if(a.wasSel && a.orig.t === 'i') startLabel(a.orig); return}
-    const n = a.preview; commit(items.map(i => i.id === n.id ? n : i))}
+    let n = a.preview; if(n.t === 'i'){if(a.mode === 'resize') n = {...n, rs: 1}; else if(!n.rs) n = matchSize(n)}
+    commit(items.map(i => i.id === n.id ? n : i))}
   else redraw();
 }
 
@@ -471,13 +514,13 @@ function startText(w, existing){
   if(editing) endText(true);
   const fs = fsFor(st.size);
   const it = existing ? {...existing} : {id: rid(), t: 't', x: w.x, y: w.y - fs * .65, text: '', c: st.color, fs};
-  editing = {it, isNew: !existing}; sel = null;
+  editing = {it, isNew: !existing}; clearSel();
   if(existing){hidden = new Set([existing.id]); needBase = true}
   ta.value = it.text; ta.style.color = it.c; ta.hidden = false; posTa(); ta.focus(); redraw();
 }
 function startLabel(item){
   if(editing) endText(true);
-  editing = {it: {...item}, label: true}; sel = null;
+  editing = {it: {...item}, label: true}; clearSel();
   ta.value = item.label || ''; ta.style.color = item.lc || '#1d1d1f'; ta.style.textAlign = 'center'; ta.hidden = false; posTa(); ta.focus(); redraw();
 }
 function posTa(){if(!editing) return; const it = editing.it, z = view.z;
@@ -500,17 +543,20 @@ function endText(save){
 }
 
 /* ---------- selection bar ---------- */
-function placeSelbar(x, y, w){const b = $('#selbar'); b.hidden = false; const s = selItem(); $('#selLabel').hidden = !(s && s.t === 'i'); $('#selLabel').textContent = s && s.label ? 'Edit label' : 'Label'; const bw = b.offsetWidth, bh = b.offsetHeight;
+function placeSelbar(x, y, w){const b = $('#selbar'); b.hidden = false; const s = selItem(); $('#selN').textContent = msel.size ? msel.size + ' selected' : ''; $('#selLabel').hidden = !(s && s.t === 'i'); $('#selLabel').textContent = s && s.label ? 'Edit label' : 'Label'; const bw = b.offsetWidth, bh = b.offsetHeight;
   let top = y - bh - 10; if(top < 8) top = y + 10; b.style.left = clamp(x + w / 2 - bw / 2, 8, W - bw - 8) + 'px'; b.style.top = clamp(top, 8, H - bh - 8) + 'px'}
 $('#selLabel').onclick = () => {const s = selItem(); if(s && s.t === 'i') startLabel(s)};
-$('#selDel').onclick = () => {const s = selItem(); if(!s) return; sel = null; commit(items.filter(i => i !== s))};
-$('#selDup').onclick = () => {const s = selItem(); if(!s) return; const n = {...moved(s, 24 / view.z, 24 / view.z), id: rid()}; sel = n.id; commit([...items, n])};
-$('#selFront').onclick = () => {const s = selItem(); if(!s) return; commit([...items.filter(i => i !== s), s])};
+$('#selDel').onclick = () => {const ids = new Set(selIds()); if(!ids.size) return; clearSel(); commit(items.filter(i => !ids.has(i.id)))};
+$('#selDup').onclick = () => {const ss = selItems(); if(!ss.length) return; const ns = ss.map(s => ({...moved(s, 24 / view.z, 24 / view.z), id: rid()}));
+  const next = [...items, ...ns]; commit(next); setSel(ns.map(n => n.id)); redraw();
+  if(ns.length > 1) toast('Duplicated ' + ns.length + ' objects. Drag any of them to move the copies together.')};
+$('#selFront').onclick = () => {const ids = new Set(selIds()); if(!ids.size) return; commit([...items.filter(i => !ids.has(i.id)), ...items.filter(i => ids.has(i.id))])};
 
 /* ---------- tools & dock UI ---------- */
-function setTool(t){if(editing && t !== 'text') endText(true); st.tool = t; if(t !== 'move'){sel = null; needLive = true; tick()} LS.set('tool', st); updUI()}
+function setTool(t){if(editing && t !== 'text') endText(true); st.tool = t; if(t !== 'move'){clearSel(); needLive = true; tick()} LS.set('tool', st); updUI()}
 function updUI(){
   for(const b of dock.querySelectorAll('[data-tool]')) b.classList.toggle('on', b.dataset.tool === st.tool);
+  dock.querySelector('[data-tool="move"]').classList.toggle('multi', !!st.multi);
   $('#sw').style.background = st.color;
   const d = clamp(st.size, 3, 22); const sd = $('#sizeDot'); sd.style.width = sd.style.height = d + 'px';
   renderStampBtn();
@@ -524,10 +570,18 @@ const STAMP_IC = $('#stampBtn').innerHTML;
 dock.addEventListener('click', e => {
   const b = e.target.closest('[data-tool]'); if(!b) return;
   if(b.dataset.tool === 'stamp'){openStamps(); return}
+  if(st.tool === 'move' && b.dataset.tool === 'move'){openSelMode(b); return}
   if(st.tool === b.dataset.tool && (b.dataset.tool === 'pen' || b.dataset.tool === 'rect' || b.dataset.tool === 'ellipse' || b.dataset.tool === 'line')){openStyle(b, 'style', {color: 1, size: 1, dash: 1}); return}
   setTool(b.dataset.tool);
 });
 $('#undo').onclick = undo; $('#redo').onclick = redo;
+function openSelMode(anchor){
+  openPop(anchor, `<h3>Select</h3><div class="seg dashseg"><button data-m="0" class="${st.multi ? '' : 'on'}">One at a time</button><button data-m="1" class="${st.multi ? 'on' : ''}">Multiple</button></div>
+  <p class="hint2" style="margin:10px 0 0;max-width:270px">With Multiple, tap objects to add or remove them, or drag across an empty area to select everything it touches. Drag any selected object to move them all.</p>`, 'selmode');
+  if(pop.hidden) return;
+  pop.querySelectorAll('[data-m]').forEach(b => b.onclick = () => {st.multi = b.dataset.m === '1'; LS.set('tool', st); updUI(); closePop();
+    toast(st.multi ? 'Multiple select is on. Tap objects or drag a box around them.' : 'Selecting one object at a time.')});
+}
 
 /* ---------- popovers ---------- */
 let popFor = null;
@@ -558,17 +612,20 @@ function openStyle(anchor, key, o){
   pop.querySelectorAll('[data-c]').forEach(b => b.onclick = () => {st.color = b.dataset.c; afterColor(); if(single) closePop(); else pop.querySelectorAll('[data-c]').forEach(x => x.classList.toggle('on', x === b))});
   const cc = $('#cc'); if(cc) cc.oninput = e => {st.color = e.target.value; afterColor()};
   const set = v => {st.size = v; LS.set('tool', st); updUI(); pop.querySelectorAll('[data-s]').forEach(b => b.classList.toggle('on', +b.dataset.s === v)); $('#sr').value = v;
-    const s = selItem(); if(s && s.t !== 'i'){const n = {...s}; if(s.t === 't'){n.fs = fsFor(v); const m = measure(s.text, n.fs); n.w = r1(m.w); n.h = r1(m.h)} else if(s.t === 'r' || s.t === 'e') n.sw = v; else n.w = v; commit(items.map(i => i === s ? n : i))}};
+    const ids = new Set(selItems().filter(s => s.t !== 'i').map(s => s.id));
+    if(ids.size) commit(items.map(s => {if(!ids.has(s.id)) return s; const n = {...s}; if(s.t === 't'){n.fs = fsFor(v); const m = measure(s.text, n.fs); n.w = r1(m.w); n.h = r1(m.h)} else if(s.t === 'r' || s.t === 'e') n.sw = v; else n.w = v; return n}))};
   pop.querySelectorAll('[data-s]').forEach(b => b.onclick = () => set(+b.dataset.s));
   const sr = $('#sr'); if(sr) sr.oninput = e => set(+e.target.value);
   pop.querySelectorAll('[data-dash]').forEach(b => b.onclick = () => {st.dash = b.dataset.dash === '1'; LS.set('tool', st);
     pop.querySelectorAll('[data-dash]').forEach(x => x.classList.toggle('on', x === b));
-    const s = selItem(); if(s && 'prel'.includes(s.t)){const n = {...s}; if(st.dash) n.d = 1; else delete n.d; commit(items.map(i => i === s ? n : i))}});
+    const ids = new Set(selItems().filter(s => 'prel'.includes(s.t)).map(s => s.id));
+    if(ids.size) commit(items.map(s => {if(!ids.has(s.id)) return s; const n = {...s}; if(st.dash) n.d = 1; else delete n.d; return n}))});
 }
 const openColor = anchor => openStyle(anchor || $('#colorBtn'), 'color', {color: 1});
 function afterColor(){if(editing){if(editing.label) editing.it.lc = st.color; else editing.it.c = st.color; $('#ta').style.color = st.color}
-  if(st.tool === 'eraser' || st.tool === 'move' || st.tool === 'stamp') setTool('pen'); else {LS.set('tool', st); updUI()}
-  const s = selItem(); if(s) commit(items.map(i => i === s ? (s.t === 'i' ? {...i, lc: st.color} : {...i, c: st.color}) : i))}
+  const ids = new Set(selIds());
+  if(ids.size){LS.set('tool', st); updUI(); commit(items.map(i => ids.has(i.id) ? (i.t === 'i' ? {...i, lc: st.color} : {...i, c: st.color}) : i)); return}
+  if(st.tool === 'eraser' || st.tool === 'move' || st.tool === 'stamp') setTool('pen'); else {LS.set('tool', st); updUI()}}
 $('#colorBtn').onclick = () => openColor();
 $('#sizeBtn').onclick = () => openStyle($('#sizeBtn'), 'size', {size: 1, dash: 1});
 
@@ -662,7 +719,8 @@ $('#file').onchange = async e => {
 };
 function placeShape(id){
   const s = shapes.find(s => s.id === id); if(!s) return;
-  const k = 200 / view.z / Math.max(s.w, s.h), w = r1(s.w * k), h = r1(s.h * k), c = toW(W / 2, H / 2);
+  const ref = [...items].reverse().find(i => i.t === 'i');
+  const k = (ref ? Math.max(ref.w, ref.h) : 200 / view.z) / Math.max(s.w, s.h), w = r1(s.w * k), h = r1(s.h * k), c = toW(W / 2, H / 2);
   let x = r1(c.x - w / 2), y = r1(c.y - h / 2); const step = 24 / view.z;
   while(items.some(i => i.t === 'i' && Math.abs(i.x - x) < 2 && Math.abs(i.y - y) < 2)){x = r1(x + step); y = r1(y + step)}
   const n = {id: rid(), t: 'i', s: id, x, y, w, h}; if(s.label) n.label = s.label;
@@ -720,7 +778,7 @@ $('#moreBtn').onclick = () => {
   $('#mFit').onclick = () => {fit(); closePop()};
   $('#mHide').onclick = () => {setChrome(false); closePop()};
   $('#mClear').onclick = e => {const b = e.currentTarget; if(!b.classList.contains('arm')){b.classList.add('arm'); b.textContent = 'Tap again to clear everything'; return}
-    if(items.length) commit([]); sel = null; closePop(); toast('Board cleared. Undo brings it back.')};
+    if(items.length) commit([]); clearSel(); closePop(); toast('Board cleared. Undo brings it back.')};
 };
 function renderExport(){
   if(!items.length) return null;
@@ -835,7 +893,7 @@ function fit(){
   const pad = 80, z = clamp(Math.min((W - pad * 2) / (c - a || 1), (H - pad * 2) / (d - b || 1)), .1, 4);
   view.z = z; view.x = W / 2 - (a + c) / 2 * z; view.y = H / 2 - (b + d) / 2 * z; redraw(); viewChanged();
 }
-function setChrome(on){dock.hidden = !on; $('#peek').hidden = on; if(!on){sel = null; redraw()}}
+function setChrome(on){dock.hidden = !on; $('#peek').hidden = on; if(!on){clearSel(); redraw()}}
 $('#peek').onclick = () => setChrome(true);
 
 /* ---------- full screen ---------- */
@@ -857,11 +915,13 @@ addEventListener('keydown', e => {
   const k = e.key.toLowerCase();
   if((e.metaKey || e.ctrlKey) && k === 'z'){e.preventDefault(); e.shiftKey ? redo() : undo(); return}
   if((e.metaKey || e.ctrlKey) && k === 'y'){e.preventDefault(); redo(); return}
+  if((e.metaKey || e.ctrlKey) && k === 'a'){e.preventDefault(); setTool('move'); setSel(items.map(i => i.id)); redraw(); return}
+  if((e.metaKey || e.ctrlKey) && k === 'd'){e.preventDefault(); $('#selDup').click(); return}
   if(e.metaKey || e.ctrlKey || e.altKey) return;
   const map = {v: 'move', p: 'pen', e: 'eraser', r: 'rect', o: 'ellipse', l: 'line', t: 'text'};
   if(map[k]) setTool(map[k]);
-  else if((k === 'backspace' || k === 'delete') && selItem()) $('#selDel').click();
-  else if(k === 'escape'){closePop(); sel = null; needLive = true; tick(); if(!$('#shade').hidden) closeBoards()}
+  else if((k === 'backspace' || k === 'delete') && selIds().length) $('#selDel').click();
+  else if(k === 'escape'){closePop(); clearSel(); needLive = true; tick(); if(!$('#shade').hidden) closeBoards()}
 });
 
 /* ---------- storage: this device (IndexedDB) ---------- */
@@ -959,7 +1019,7 @@ function nameFor(){const d = new Date(); return 'Board ' + d.toLocaleDateString(
 async function flush(){clearTimeout(saveT); await saveNow()}
 function show(b){
   if(editing){editing = null; ta.hidden = true}
-  board = b; items = b.items || []; b.items = items; undoS = []; redoS = []; sel = null; hidden = new Set(); action = null; edits = 0;
+  board = b; items = b.items || []; b.items = items; undoS = []; redoS = []; clearSel(); hidden = new Set(); action = null; edits = 0;
   Object.assign(view, b.view && isFinite(b.view.z) ? b.view : {x: 0, y: 0, z: 1}); LS.set('last', b.id);
   updUndo(); redraw();
 }
@@ -1115,7 +1175,7 @@ function livePreview(){
 }
 function liveSend(c){
   if(!board) return;
-  const msg = {t: 's', view: {x: view.x, y: view.y, z: view.z}, W, H, bg: board.bg || 'plain', hidden: [...hidden], pv: livePreview(), board: board.id};
+  const msg = {t: 's', view: {x: view.x, y: view.y, z: view.z}, W, H, bg: board.bg || 'plain', hidden: [...hidden], pv: livePreview(), pvs: action && action.previews || null, board: board.id};
   if(editing && editing.label) msg.hidden.push(editing.it.id);
   if(c.items !== items || c.upd !== board.updated || c.board !== board.id){
     const all = msg.pv ? [...items, msg.pv] : items;
@@ -1159,7 +1219,7 @@ function startViewer(){
   const rd = lreader();
   const onData = d => {const m = rd(d); if(!m) return;
     if(m.t === 'img'){if(!shapes.some(x => x.id === m.id) && typeof m.src === 'string' && m.src.startsWith('data:image/')) shapes.push({id: m.id, src: m.src}); return}
-    if(m.t === 's'){host = m; if(m.items) items = m.items; board.bg = m.bg; hidden = new Set(m.hidden || []); action = m.pv ? {preview: m.pv} : null; fit()}};
+    if(m.t === 's'){host = m; if(m.items) items = m.items; board.bg = m.bg; hidden = new Set(m.hidden || []); action = m.pv || m.pvs ? {preview: m.pv, previews: m.pvs} : null; fit()}};
   const retry = (ms = 3000) => {clearTimeout(retryT); retryT = setTimeout(connect, ms)};
   const showPill = () => {pill.hidden = false; pill.classList.remove('fade'); document.body.classList.remove('idle'); clearTimeout(idleT);
     idleT = setTimeout(() => {if(conn && conn.open){pill.classList.add('fade'); document.body.classList.add('idle')}}, 2500)};
