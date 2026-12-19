@@ -24,8 +24,8 @@ and the button in the bottom-right corner brings it back.
 | Color / weight | Color, line weight, solid or dashed, arrowheads |
 | Undo / Redo | |
 | Traffic flows | Builds an animated traffic-flow diagram (see below) |
-| Stories | Opens one of the three ready-made story whiteboards (see below) |
-| Boards | All boards: open, rename, duplicate, delete, plus quick-launch buttons for the stories |
+| ⇄ (B) | Switches between the Challenge and Solution boards of a pair, or to the last board you used |
+| Boards | All boards: open, rename, duplicate, delete, pair |
 | Full screen | Full screen |
 | ••• More | Background, Snap & align, toolbar edge, PNG export, backup and restore, zoom to fit, Present on Mac, clear board |
 
@@ -72,22 +72,12 @@ A new board starts with the previous board's title.
 
 - **Boards** lists every board, with its name, date, and buttons to rename, duplicate and delete.
 - New boards are saved the moment you create them.
-- The three story boards also have quick-launch buttons at the top of Boards.
-
-## Stories
-
-Three ready-made whiteboards, one for each slide of the whiteboard guide (whiteboards.pptx):
-
-1. **One Prompt, Five Risks Closed** (8 steps): the analyst's prompt, left to right through NewEdge.
-2. **One Coding Agent, Every Tool Call** (7 steps): every MCP tool call through Skylight.
-3. **One Bank Chatbot, One Gateway** (7 steps): the bank's chatbot behind Skylight AI Gateway in its own VPC.
-
-- Tap **Stories** (the book icon) or a quick-launch button in Boards. The board opens at step 1 and fits the screen.
-- The presenter bar at the bottom shows the step, a cue from the slide's speaker notes (with its timing), and
-  **◀**, **Next ▶** and **Show all**. The → / Space and ← keys work too. Each step draws in, in the slide's drawing order.
-- The cue and the bar show only on the iPad. The Mac viewer shows the board, step by step.
-- A story is a normal board: you can draw on it, and your changes are kept. **Reset** in the Stories menu
-  (tap twice) rebuilds it from the template.
+- **Challenge / Solution pairs:**
+  - On a board, tap **Pair as Challenge / Solution**. Then tap the board that holds its solution, or make a copy as the Solution.
+  - If your boards are named like `1-challenge` / `1-solution`, tap **Pair by name** to pair them all at once.
+  - Each pair has its own row in Boards. An orange **CHALLENGE** or green **SOLUTION** tag sits under the board title,
+    including on the Mac viewer.
+  - **⇄** always switches within the pair. **Unlink pair** undoes the pairing.
 
 ## Traffic flows
 
@@ -111,7 +101,7 @@ Mirroring an iPad keeps the iPad's own screen shape. To fill a 16:9 screen inste
 1. On the iPad, open **More → Present on Mac → Start presenting**.
 2. On the Mac, open `https://bobegilbert.github.io/ipad-whiteboard/viewer.html` and type the 6-character code once.
 
-The Mac window follows the iPad live: drawing, shapes, text, pan and zoom, traffic-flow builds and story steps.
+The Mac window follows the iPad live: drawing, shapes, text, pan and zoom, traffic-flow builds and the Challenge / Solution tag.
 Double-click or press F for full screen. The link goes directly between the two devices. They find each other through the free
 PeerJS service (peerjs.com). `peerjs.min.js` is PeerJS 1.5.5 (MIT license).
 
