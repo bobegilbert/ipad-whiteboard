@@ -75,7 +75,7 @@ A new board starts with the previous board's title.
 - **Risks / Solution pairs:**
   - On a board, tap **Pair as Risks / Solution**. Then tap the board that holds its solution, or make a copy as the Solution.
   - If your boards are named like `1-challenge` / `1-solution`, tap **Pair by name** to pair them all at once.
-  - Each pair has its own row in Boards. An orange **RISKS** or green **SOLUTION** tag sits under the board title,
+  - Each pair has its own row in Boards, headed Scenario 1, 2, 3 (in name order). An orange **RISKS** or green **SOLUTION** tag sits under the board title,
     including on the Mac viewer.
   - **⇄** always switches within the pair. **Unlink pair** undoes the pairing.
 - **Saved versions:** tap **Save version** in Boards (or ••• More > Save a version) to keep a copy of the board as it is now.
