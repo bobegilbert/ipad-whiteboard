@@ -1275,7 +1275,7 @@ const cloud = {
 };
 let syncMsg = 'Saved on this device';
 // Where boards are kept matters on iPad: the Home Screen app and a Safari tab each have their own, separate boards.
-const APPV = 'v41';
+const APPV = 'v42';
 const WHERE = window.claude ? '' : (matchMedia('(display-mode: standalone)').matches || navigator.standalone) ? 'Home Screen app' : 'Safari tab (its boards are separate from the Home Screen app)';
 function setSync(m){syncMsg = m; const el = $('#sync'); if(el) el.textContent = m + (WHERE ? ' \u00b7 ' + metas.size + ' board' + (metas.size === 1 ? '' : 's') + ' \u00b7 ' + WHERE + ' \u00b7 ' + APPV : '')}
 
@@ -1932,11 +1932,11 @@ function wrapText(t, fs, st, maxW, indent){const words = t.split(' '), lines = [
   if(cur) lines.push(cur); return lines.join('\n')}
 function typeBullets(){
   if(!board || !board.role) return;
-  const bul = (board.bul || []).map(s => s.trim()).filter(Boolean);
+  const bul = (board.bul && board.bul.length ? board.bul : defBul(board, board.role)).map(s => s.trim()).filter(Boolean);
   if(!bul.length){toast('Add the ' + ROLE[board.role] + ' bullets first.', 2500); openBullets(); return}
   const rest = items.filter(i => i.tb == null);
   let a = Infinity, b = Infinity, c = -Infinity, d = -Infinity; for(const it of rest){const q = bbox(it); a = Math.min(a, q.x); b = Math.min(b, q.y); c = Math.max(c, q.x + q.w); d = Math.max(d, q.y + q.h)}
-  const z = view.z, fs = r1(clamp(22 / z, 10, 200)), hfs = r1(fs * 1.35), maxW = fs * 22, color = board.role === 'c' ? '#ea580c' : '#16a34a';
+  const z = view.z, fs = r1(clamp(22 / z, 3, 200)), hfs = r1(fs * 1.35), maxW = fs * 22, color = board.role === 'c' ? '#ea580c' : '#16a34a';
   const lines = bul.map(t => wrapText('\u2022 ' + t, fs, {fs}, maxW, '\u2003')), head = ROLE[board.role];
   const hm = measure(head, hfs, {fs: hfs, b: 1}), ms = lines.map(t => measure(t, fs, {fs}));
   const bw = Math.max(hm.w, ...ms.map(m => m.w)), bh = hm.h + fs * .5 + ms.reduce((t, m) => t + m.h + fs * .45, 0);
@@ -1965,19 +1965,21 @@ document.addEventListener('pointerdown', e => {
 function flowSteps(k){const c = LS.get('flowSteps', {})[k] || []; return FLOWS[k].steps.map((d, i) => (c[i] && c[i].trim()) || d)}
 async function openBullets(){
   const pm = pairOf(); let other = null; if(pm){try{other = await store.loadBoard(pm.id)}catch{}}
-  const mine = board.role || null, cB = mine === 'c' ? board : other, sB = mine === 's' ? board : other;
+  const mine = board.role || null, cB = mine === 'c' ? board : other, sB = mine === 's' ? board : other, bulOr = (b, r) => b && b.bul && b.bul.length ? b.bul : defBul(board, r);
   const ta2 = (id, v, ph) => `<textarea id="${id}" class="bta" rows="5" placeholder="${esc(ph)}">${esc((v || []).join('\n'))}</textarea>`;
   const fk = LS.get('bulFlow', 'gw') in FLOWS ? LS.get('bulFlow', 'gw') : 'gw';
   const html = `<div class="bulbox"><h3>Bullets</h3>
-    ${mine && pm ? `<label class="bl">Risks <small>one bullet per line, typed when you tap the RISKS tag</small></label>${ta2('bulC', cB && cB.bul, 'e.g. Shadow AI: no view of which AI apps are used')}
-    <label class="bl">Solution <small>typed when you tap the SOLUTION tag</small></label>${ta2('bulS', sB && sB.bul, 'e.g. NG-SWG with AI Guardrails')}`
+    ${mine && pm ? `<label class="bl">Risks <small>one bullet per line, typed when you tap the RISKS tag</small></label>${ta2('bulC', bulOr(cB, 'c'), 'e.g. Shadow AI: no view of which AI apps are used')}
+    <label class="bl">Solution <small>typed when you tap the SOLUTION tag</small></label>${ta2('bulS', bulOr(sB, 's'), 'e.g. NG-SWG with AI Guardrails')}`
     : `<p class="bn">Pair this board as Risks / Solution (in Boards) to add Risks and Solution bullets.</p>`}
+    ${mine && pm ? `<div class="row" style="margin:8px 0 0"><span style="font-size:13px">Fill with defaults for</span><div class="seg">${SESSIONS.map((S, i) => `<button data-bdef="${i}" title="${esc(S.t)}">Session ${i + 1}</button>`).join('')}</div></div>` : ''}
     <label class="bl">Traffic flow steps <small>one step per line, ${STD_MAP.length} lines; an empty line keeps the default</small></label>
     <div class="seg" id="bulFs">${[['swg', 1], ['arp', 2], ['gw', 3]].map(([k, n]) => `<button data-bf="${k}" class="${k === fk ? 'on' : ''}" title="${esc(FLOWS[k].name)} traffic flow">Session ${n}</button>`).join('')}</div>
     <textarea id="bulF" class="bta" rows="7" wrap="off"></textarea>
     <div class="brow"><button class="mi" id="bulDef">Reset this flow to default</button><button class="btn" id="bulSave">Save</button></div></div>`;
   openPop($('#moreBtn'), html, 'bullets'); if(pop.hidden) return;
   let cur = fk; const draft = {};
+  pop.querySelectorAll('[data-bdef]').forEach(b => b.onclick = () => {const S = SESSIONS[+b.dataset.bdef]; $('#bulC').value = S.risks.join('\n'); $('#bulS').value = S.sol.join('\n')});
   const load = k => {cur = k; $('#bulF').value = draft[k] ?? flowSteps(k).join('\n'); pop.querySelectorAll('[data-bf]').forEach(x => x.classList.toggle('on', x.dataset.bf === k))};
   load(fk);
   pop.querySelectorAll('[data-bf]').forEach(b => b.onclick = () => {draft[cur] = $('#bulF').value; LS.set('bulFlow', b.dataset.bf); load(b.dataset.bf)});
@@ -2059,9 +2061,24 @@ $('#saveVer').onclick = () => openSaveVersion($('#saveVer'));
 
 /* ---------- Session titles (Bob's three talks); applied once to boards that look like each session ---------- */
 const SESSIONS = [
-  {t: 'One Prompt, Five Risks Closed', s: 'User accessing GenAI apps', re: /one prompt|five risks closed|session\s*1\b|^\s*1\s*[-_.:\s]/},
-  {t: 'One Agent, Five Places Where Risk Gets In', s: 'Agents and MCP Servers', re: /coding agent|one agent|every tool call|session\s*2\b|^\s*2\s*[-_.:\s]/},
-  {t: 'One Chatbot, Five Places Where Risk Gets In', s: 'A bank\u2019s customer service chatbot on Amazon Bedrock inside its own VPC.', re: /bank|chatbot|one gateway|session\s*3\b|^\s*3\s*[-_.:\s]/}];
+  {t: 'Securing AI Apps Across the Workforce', s: 'One prompt, from a user to an AI application and back', old: 'One Prompt, Five Risks Closed', re: /securing ai apps|one prompt|five risks closed|session\s*1\b|^\s*1\s*[-_.:\s]/,
+    risks: ['Shadow AI', 'Blind spots beyond the browser', 'No Audit trail', 'Sensitive data in prompts', 'Unsafe responses'],
+    sol: ['AI Command Center', 'AISecOps Risk Agent', 'Netskope Client (endpoint and network)', 'Granular Controls', 'DLP', 'AI Guardrails']},
+  {t: 'One Agent, Five Places Where Risk Gets In', s: 'Agents and MCP Servers', re: /coding agent|one agent|every tool call|session\s*2\b|^\s*2\s*[-_.:\s]/,
+    risks: ['Unknown agents and MCP servers', 'Unsanctioned MCP servers', 'Unrestricted actions', 'Data leaving through tools', 'Hijacked agents'],
+    sol: ['AI Command Center', 'Agentic Broker', 'Agent Action Control', 'DLP for MCP', 'AI Guardrails']},
+  {t: 'One Chatbot, Five Places Where Risk Gets In', s: 'A bank\u2019s customer service chatbot on Amazon Bedrock inside its own VPC.', re: /bank|chatbot|one gateway|session\s*3\b|^\s*3\s*[-_.:\s]/,
+    risks: ['No visibility into calls', 'Tested once, if at all', 'Unpredictable cost', 'Sensitive data to the model', 'Unsafe output'],
+    sol: ['AI Gateway', 'Visibility into user, app, model, tokens', 'AI Red Teaming', 'DLP for East-West traffic', 'AI Guardrails']}];
+function sessOf(b){if(!b) return -1; const parts = [(b.title && b.title.t) || '', (b.title && b.title.s) || '', b.name || ''].map(x => x.toLowerCase());
+  const exact = SESSIONS.findIndex(S => b.title && (b.title.t === S.t || b.title.t === S.old)); if(exact >= 0) return exact;
+  return SESSIONS.findIndex(S => parts.some(x => x && S.re.test(x)))}
+const defBul = (b, role) => {const k = sessOf(b); return k < 0 ? [] : (role === 'c' ? SESSIONS[k].risks : SESSIONS[k].sol).slice()};
+// v42: Session 1's title changed; boards that carry the v39 Session 1 title get the new one
+async function applySession1Title(){
+  if(LS.get('sess1Title42', false)) return; const S = SESSIONS[0];
+  for(const m of metas.values()){const b = await idb.get('board:' + m.id); if(b && b.title && b.title.t === S.old) await editBoard(b.id, x => {x.title = {t: S.t, s: S.s}; x.updated = Date.now()})}
+  LS.set('sess1Title42', true)}
 async function applySessionTitles(){
   if(LS.get('sessTitles39', false)) return; const hits = new Map();
   for(const m of metas.values()){const b = await idb.get('board:' + m.id); if(!b) continue;
@@ -2091,7 +2108,7 @@ async function boot(){
   if(!ok) setSync('This browser can\u2019t save boards on this device');
   for(const m of await idb.all('meta:')) metas.set(m.id, m);
   await recoverBoards();
-  try{await loadVersions(); await applySessionTitles()}catch(e){console.warn(e)}
+  try{await loadVersions(); await applySessionTitles(); await applySession1Title()}catch(e){console.warn(e)}
   {const sn = await idb.get('settings:sections'); if(sn && Array.isArray(sn.names) && sn.names.length === SECS) secNames = sn}
   if(!LS.get('secSess40', false)){secNames = {names: ['Session 1', 'Session 2', 'Session 3'], updated: Date.now()}; await store.putSections(); LS.set('secSess40', true)}   // Bob renamed the shape sections to the three sessions
   shapes = (await idb.all('shape:')).map(x => (x.created ||= x.updated, x)).sort((a, b) => a.created - b.created);

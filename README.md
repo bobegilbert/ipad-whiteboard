@@ -85,6 +85,8 @@ A new board starts with the previous board's title.
 - **Session titles:** Edit title has **Session 1 / 2 / 3** buttons that fill in each session's title and subtitle.
 - **Typed Risks / Solution bullets:**
   - Add them in **••• More > Bullets**, one bullet per line (Risks and Solution for the current pair).
+  - Each session has default bullets, used when a board has none of its own (the board's session is found from its title).
+    **Fill with defaults for Session 1 / 2 / 3** in the Bullets config loads them for editing.
   - Tap the **RISKS** or **SOLUTION** tag under the title. A "Risks" (or "Solution") heading types itself letter by letter,
     then each bullet underneath, with 10 seconds between bullets. This also shows on the Mac viewer.
   - The list goes to the right of the drawing if there's room on screen, otherwise under it.
