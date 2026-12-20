@@ -1277,7 +1277,7 @@ const cloud = {
 };
 let syncMsg = 'Saved on this device';
 // Where boards are kept matters on iPad: the Home Screen app and a Safari tab each have their own, separate boards.
-const APPV = 'v48';
+const APPV = 'v49';
 const WHERE = window.claude ? '' : (matchMedia('(display-mode: standalone)').matches || navigator.standalone) ? 'Home Screen app' : 'Safari tab (its boards are separate from the Home Screen app)';
 function setSync(m){syncMsg = m; const el = $('#sync'); if(el) el.textContent = m + (WHERE ? ' \u00b7 ' + metas.size + ' board' + (metas.size === 1 ? '' : 's') + ' \u00b7 ' + WHERE + ' \u00b7 ' + APPV : '')}
 
@@ -1952,8 +1952,7 @@ function typeBullets(){
   const bw = Math.max(hm.w, ...ms.map(m => m.w)), bh = hm.h + fs * .5 + ms.reduce((t, m) => t + m.h + fs * .45, 0);
   let x0, y0;
   if(!isFinite(a)){x0 = (W * .1 - view.x) / z; y0 = (titleTop() + 160 - view.y) / z}
-  else {const gap = fs * 2.5, roomR = W - 24 - ((c + gap) * z + view.x);
-    if(roomR >= bw * z){x0 = c + gap; y0 = b} else {x0 = a; y0 = d + fs * 2}}
+  else {const gap = fs * 2.5; y0 = b; x0 = board.role === 'c' ? a - gap - bw : c + gap}   // Risks on the left of the drawing, Solution on the right
   const out = []; let y = y0;
   const mk = (text, f, o) => {const m = measure(text, f, {fs: f, b: o.b}), it = {id: rid(), t: 't', text, fs: f, c: o.c, x: r1(x0), y: r1(y), w: r1(m.w), h: r1(m.h), tb: out.length, free: 1}; if(o.b) it.b = 1; out.push(it); return it};
   y += mk(head, hfs, {b: 1, c: color}).h + fs * .5;
