@@ -82,6 +82,9 @@ A new board starts with the previous board's title.
   Saved copies are listed under **Saved versions** at the bottom of Boards, apart from your boards. **Recall** puts a version back
   on its board (Undo returns what was there, and that state is also kept as "Before last recall"). If its board was deleted,
   it opens as a new board. Versions are kept on this device and included in backups.
+- **Board defaults:** on any board in Boards, tap **Make default** to store the board as it is now as its default.
+  **Reset to default** (tap twice) puts that board back, and **Reset all to default** at the top does every board that has one.
+  What was there before a reset is kept under Saved versions as "Before last reset". Defaults are included in backups.
 - **Session titles:** Edit title has **Session 1 / 2 / 3** buttons that fill in each session's title and subtitle.
 - **Typed Risks / Solution bullets:**
   - Add them in **••• More > Bullets**, one bullet per line (Risks and Solution for the current pair).

@@ -147,7 +147,7 @@ body.viewer #stage{pointer-events:none}
 .pgrp{grid-column:1/-1;border:1.5px dashed #d1d5db;border-radius:16px;padding:6px 10px 10px}
 .pgh{font-size:12px;font-weight:700;color:#6b7280;text-transform:uppercase;letter-spacing:.05em;padding:2px 2px 6px}
 .pgc{display:grid;grid-template-columns:repeat(auto-fill,minmax(380px,1fr));gap:10px}
-.prow{padding:0 6px 4px}
+.prow{padding:0 6px 4px;display:flex;flex-wrap:wrap;gap:0 2px}
 .role{display:inline-block;font-size:11px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;padding:2px 7px;border-radius:6px;margin-bottom:3px;color:#fff}
 .role.rc{background:#ea580c}.role.rs{background:#16a34a}
 .card.paired.rc{border-left:4px solid #ea580c}.card.paired.rs{border-left:4px solid #16a34a}
@@ -231,7 +231,7 @@ body.viewer #pbar{display:none}
 <textarea id="ta" hidden spellcheck="false" autocapitalize="sentences" aria-label="Text"></textarea>
 <div id="selbar" hidden><span id="selN"></span><button id="selLabel">Label</button><button id="selSnap" title="Snap this to the grid and line it up with its neighbors, or leave it exactly where you put it">Don’t snap</button><button id="selDup">Duplicate</button><button id="selFront">Bring to front</button><button id="selDel">Delete</button></div>
 <div id="shade" hidden><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="bt">
-  <header><h2 id="bt">Boards</h2><button class="btn ghost" id="autoPair" hidden>Pair by name</button><button class="btn ghost" id="saveVer">Save version</button><button class="btn" id="newBoard">New board</button><button class="btn ghost" id="closeBoards">Done</button></header>
+  <header><h2 id="bt">Boards</h2><button class="btn ghost" id="autoPair" hidden>Pair by name</button><button class="btn ghost" id="resetAll" hidden>Reset all to default</button><button class="btn ghost" id="saveVer">Save version</button><button class="btn" id="newBoard">New board</button><button class="btn ghost" id="closeBoards">Done</button></header>
   <div class="sync" id="sync">Saved on this device</div>
   <div id="pairHint" hidden></div>
   <div class="cards" id="cards"></div>
@@ -1103,7 +1103,7 @@ async function backup(){
   const shp = [];
   for(const x of shapes){const src = await srcToData(x.src); if(src) shp.push({id: x.id, name: x.name, label: x.label || '', sec: secOf(x), w: x.w, h: x.h, src, trim: x.trim || null, hidden: !!x.hidden, created: x.created, updated: x.updated})}
   const d = new Date(), stamp = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
-  const blob = new Blob([JSON.stringify({app: 'whiteboard', v: 1, saved: Date.now(), boards, shapes: shp, sections: secNames, versions: verList})], {type: 'application/json'});
+  const blob = new Blob([JSON.stringify({app: 'whiteboard', v: 1, saved: Date.now(), boards, shapes: shp, sections: secNames, versions: verList, defaults: await idb.all('def:')})], {type: 'application/json'});
   const r = await saveFile('whiteboard-backup-' + stamp + '.json', blob, 'application/json');
   if(r === 'saved' || r === 'shared') toast(boards.length + (boards.length === 1 ? ' board' : ' boards') + ' and ' + shp.length + (shp.length === 1 ? ' shape' : ' shapes') + ' backed up.');
   else if(r === 'none') toast('Saving files isn\u2019t available in this view.');
@@ -1130,6 +1130,7 @@ async function mergeData(data, seen){
   }
   shapes.sort((a, b) => a.created - b.created);
   if(data.sections && Array.isArray(data.sections.names) && (seen ? !secNames.updated : (+data.sections.updated || 0) > secNames.updated)){secNames = {names: data.sections.names.slice(0, SECS).map(x => String(x).slice(0, 40)), updated: +data.sections.updated}; while(secNames.names.length < SECS) secNames.names.push('Section ' + (secNames.names.length + 1)); await store.putSections()}
+  if(!seen && Array.isArray(data.defaults)){for(const d of data.defaults){if(d && typeof d.id === 'string' && d.snap && Array.isArray(d.snap.items) && !defIds.has(d.id)) await idb.set('def:' + d.id, d)} await loadDefaults()}
   if(!seen && Array.isArray(data.versions)){for(const v of data.versions){if(v && typeof v.vid === 'string' && v.snap && Array.isArray(v.snap.items) && !verList.some(x => x.vid === v.vid)) await idb.set('ver:' + v.vid, v)} await loadVersions()}
   for(const b of (Array.isArray(data.boards) ? data.boards : [])){
     if(!b || typeof b.id !== 'string' || !/^b[\w-]+$/.test(b.id) || !Array.isArray(b.items)) continue;
@@ -1275,7 +1276,7 @@ const cloud = {
 };
 let syncMsg = 'Saved on this device';
 // Where boards are kept matters on iPad: the Home Screen app and a Safari tab each have their own, separate boards.
-const APPV = 'v44';
+const APPV = 'v45';
 const WHERE = window.claude ? '' : (matchMedia('(display-mode: standalone)').matches || navigator.standalone) ? 'Home Screen app' : 'Safari tab (its boards are separate from the Home Screen app)';
 function setSync(m){syncMsg = m; const el = $('#sync'); if(el) el.textContent = m + (WHERE ? ' \u00b7 ' + metas.size + ' board' + (metas.size === 1 ? '' : 's') + ' \u00b7 ' + WHERE + ' \u00b7 ' + APPV : '')}
 
@@ -1391,6 +1392,7 @@ let renaming = null, arming = null, pairing = null;
 const IC_DUP = '<svg viewBox="0 0 24 24"><rect x="8.5" y="8.5" width="11" height="11" rx="2"/><path d="M15.5 8.5V6.5a2 2 0 0 0-2-2h-7a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h2"/></svg>';
 const IC_EDIT = '<svg viewBox="0 0 24 24"><path d="M4 20l4.2-1L19 8.2a2.1 2.1 0 0 0-3-3L5.2 16z"/></svg>', IC_DEL = '<svg viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>';
 function renderBoards(){
+  {const ra = $('#resetAll'); if(ra){ra.hidden = ![...defIds].some(id => metas.has(id)); if(!ra.classList.contains('arm')) ra.textContent = 'Reset all to default'}}
   setSync(syncMsg); {const n = namePairs().length; const ap = $('#autoPair'); ap.hidden = !n; ap.textContent = 'Pair ' + n + ' by name'}
   const list = [], seen = new Set();
   for(const m of recent()){if(seen.has(m.id)) continue; const p = m.pair && metas.get(m.pair);
@@ -1406,7 +1408,7 @@ function renderBoards(){
     ${m.role && m.pair && metas.has(m.pair) ? `<span class="role r${m.role}">${ROLE[m.role]}</span>` : ''}<button class="th" data-open aria-label="Open ${esc(m.name)}" style="${m.thumb && /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(m.thumb) ? `background-image:url(${m.thumb})` : ''}"></button>
     <div class="meta">${renaming === m.id ? `<input id="rn" value="${esc(m.name)}" aria-label="Board name" maxlength="80">` :
       `<div class="nm"><b>${esc(m.name)}</b><small>${m.fresh ? 'Not saved yet' : esc(new Date(m.updated).toLocaleString(undefined, {month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit'}))}</small></div>
-      <button class="ib" data-ren aria-label="Rename" title="Rename">${IC_EDIT}</button>${m.fresh ? '' : `<button class="ib" data-dup aria-label="Duplicate" title="Duplicate">${IC_DUP}</button>`}${m.fresh ? '' : `<button class="ib del ${arming === m.id ? 'arm' : ''}" data-del aria-label="Delete" title="Delete">${arming === m.id ? 'Delete?' : IC_DEL}</button>`}`}</div>${m.fresh ? '' : `<div class="prow">${m.pair && metas.has(m.pair) ? `<button class="ib txt" data-unpair title="Unlink this Risks / Solution pair">Unlink pair</button>` : `<button class="ib txt ${pairing === m.id ? 'arm' : ''}" data-pair title="Pair as Risks / Solution">${pairing === m.id ? 'Cancel pairing' : 'Pair as Risks / Solution'}</button>`}</div>`}</div>`;
+      <button class="ib" data-ren aria-label="Rename" title="Rename">${IC_EDIT}</button>${m.fresh ? '' : `<button class="ib" data-dup aria-label="Duplicate" title="Duplicate">${IC_DUP}</button>`}${m.fresh ? '' : `<button class="ib del ${arming === m.id ? 'arm' : ''}" data-del aria-label="Delete" title="Delete">${arming === m.id ? 'Delete?' : IC_DEL}</button>`}`}</div>${m.fresh ? '' : `<div class="prow">${m.pair && metas.has(m.pair) ? `<button class="ib txt" data-unpair title="Unlink this Risks / Solution pair">Unlink pair</button>` : `<button class="ib txt ${pairing === m.id ? 'arm' : ''}" data-pair title="Pair as Risks / Solution">${pairing === m.id ? 'Cancel pairing' : 'Pair as Risks / Solution'}</button>`}<button class="ib txt" data-mkdef title="Store this board as it is now as its default">Make default</button>${defIds.has(m.id) ? `<button class="ib txt ${defArm === m.id ? 'arm' : ''}" data-rsdef title="Put this board back to its default">${defArm === m.id ? 'Reset?' : 'Reset to default'}</button>` : ''}</div>`}</div>`;
   // a Challenge and its Solution sit together on their own row
   const parts = []; for(let i = 0; i < all.length; i++){const m = all[i], n = all[i + 1];
     if(m.role === 'c' && n && n.id === m.pair && n.pair === m.id){parts.push(`<div class="pgrp"><div class="pgh">Risks \u21c4 Solution</div><div class="pgc">${cardH(m)}${cardH(n)}</div></div>`); i++}
@@ -2059,6 +2061,38 @@ $('#cards').addEventListener('click', async e => {
 }, true);
 $('#saveVer').onclick = () => {closeBoards(); openSaveVersion($('#boardsBtn'), true)};   // the Boards sheet would cover the dialog, so it steps aside and comes back
 
+/* ---------- Board defaults: "Make default" stores a board's current state (def:<id>); "Reset to default" brings it back,
+   for one board or all of them. Before a reset, what was there is kept as that board's "Before last reset" saved version. */
+let defIds = new Set(), defArm = null;
+async function loadDefaults(){defIds = new Set((await idb.keys('def:')).map(k => k.slice(4)))}
+const defPart = b => {const s = JSON.parse(JSON.stringify({items: b.items || [], title: b.title || null, bg: b.bg || 'plain', bul: b.bul || null, thumb: b.thumb || null})); return s};
+async function makeDefault(id){
+  if(board && board.id === id) await flush(); const b = board && board.id === id ? snap(true) : await store.loadBoard(id); if(!b) return;
+  await idb.set('def:' + id, {id, saved: Date.now(), snap: defPart(b)}); defIds.add(id);
+}
+async function resetToDefault(id){
+  const d = await idb.get('def:' + id); if(!d || !d.snap) return false; const s = JSON.parse(JSON.stringify(d.snap));
+  if(board && board.id === id){
+    await flush(); const keep = JSON.parse(JSON.stringify(snap(true))); delete keep.view;
+    await idb.set('ver:auto-' + id, {vid: 'auto-' + id, of: id, ofName: board.name, name: 'Before last reset', saved: Date.now(), auto: true, snap: keep});
+    board.title = s.title; board.bg = s.bg; board.bul = s.bul; commit(s.items); fit();
+  } else {
+    const b = await store.loadBoard(id); if(!b) return false; const keep = JSON.parse(JSON.stringify(b)); delete keep.view;
+    await idb.set('ver:auto-' + id, {vid: 'auto-' + id, of: id, ofName: b.name, name: 'Before last reset', saved: Date.now(), auto: true, snap: keep});
+    await editBoard(id, x => {x.items = s.items; x.title = s.title; x.bg = s.bg; x.bul = s.bul; x.thumb = s.thumb; x.updated = Date.now(); delete x.view});
+  }
+  return true;
+}
+async function resetAllDefaults(){let n = 0; for(const id of [...defIds]) if(metas.has(id) && await resetToDefault(id)) n++; await loadVersions(); return n}
+$('#cards').addEventListener('click', async e => {
+  const t = e.target.closest('[data-mkdef],[data-rsdef]'); if(!t) return; e.stopImmediatePropagation(); const id = t.closest('.card').dataset.id;
+  if(t.dataset.mkdef != null){await makeDefault(id); renderBoards(); toast('Saved as this board\u2019s default.', 2200); return}
+  if(defArm !== id){defArm = id; renderBoards(); return}
+  defArm = null; await resetToDefault(id); await loadVersions(); renderBoards(); toast('Reset to its default. Its earlier state is under Saved versions as \u201cBefore last reset\u201d.', 4000);
+}, true);
+$('#resetAll').onclick = async () => {const b = $('#resetAll'); if(!b.classList.contains('arm')){b.classList.add('arm'); b.textContent = 'Reset ' + [...defIds].filter(id => metas.has(id)).length + ' boards?'; return}
+  b.classList.remove('arm'); const n = await resetAllDefaults(); renderBoards(); toast(n + (n === 1 ? ' board' : ' boards') + ' reset to default. Earlier states are under Saved versions.', 4000)};
+
 /* ---------- Session titles (Bob's three talks); applied once to boards that look like each session ---------- */
 const SESSIONS = [
   {t: 'Securing AI Apps Across the Workforce', s: 'One prompt, from a user to an AI application and back', old: 'One Prompt, Five Risks Closed', re: /securing ai apps|one prompt|five risks closed|session\s*1\b|^\s*1\s*[-_.:\s]/,
@@ -2108,7 +2142,7 @@ async function boot(){
   if(!ok) setSync('This browser can\u2019t save boards on this device');
   for(const m of await idb.all('meta:')) metas.set(m.id, m);
   await recoverBoards();
-  try{await loadVersions(); await applySessionTitles(); await applySession1Title()}catch(e){console.warn(e)}
+  try{await loadVersions(); await loadDefaults(); await applySessionTitles(); await applySession1Title()}catch(e){console.warn(e)}
   {const sn = await idb.get('settings:sections'); if(sn && Array.isArray(sn.names) && sn.names.length === SECS) secNames = sn}
   if(!LS.get('secSess40', false)){secNames = {names: ['Session 1', 'Session 2', 'Session 3'], updated: Date.now()}; await store.putSections(); LS.set('secSess40', true)}   // Bob renamed the shape sections to the three sessions
   shapes = (await idb.all('shape:')).map(x => (x.created ||= x.updated, x)).sort((a, b) => a.created - b.created);
