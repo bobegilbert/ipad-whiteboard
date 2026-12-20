@@ -1277,7 +1277,7 @@ const cloud = {
 };
 let syncMsg = 'Saved on this device';
 // Where boards are kept matters on iPad: the Home Screen app and a Safari tab each have their own, separate boards.
-const APPV = 'v52';
+const APPV = 'v53';
 const WHERE = window.claude ? '' : (matchMedia('(display-mode: standalone)').matches || navigator.standalone) ? 'Home Screen app' : 'Safari tab (its boards are separate from the Home Screen app)';
 function setSync(m){syncMsg = m; const el = $('#sync'); if(el) el.textContent = m + (WHERE ? ' \u00b7 ' + metas.size + ' board' + (metas.size === 1 ? '' : 's') + ' \u00b7 ' + WHERE + ' \u00b7 ' + APPV : '')}
 
@@ -1925,12 +1925,15 @@ $('#flowBtn').onclick = () => {if(flowRun){flowStop(); return} openFlows()};
    They are placed right of the drawing when there's room on screen, otherwise under it. Generated items carry tb (order). */
 const TYPE_CH = 45, TYPE_GAP = 10000, TYPE_HEAD_GAP = 900; let typeRun = null, roleRect = null;
 function typeSchedule(list){const ts = list.filter(i => i.tb != null).sort((a, b) => a.tb - b.tb); let t = 0; const m = new Map();
-  ts.forEach((it, k) => {const n = [...it.text].length; m.set(it.id, {s: t, e: t + n * TYPE_CH}); t += n * TYPE_CH + (k === 0 && /^(Risks|Challenge|Solution)$/.test(it.text) ? TYPE_HEAD_GAP : TYPE_GAP)}); return {m, end: ts.length ? m.get(ts[ts.length - 1].id).e : 0}}
+  ts.forEach((it, k) => {if(it.t !== 't'){const dur = it.t === 'l' ? FLOW_DRAW * .6 : 300; m.set(it.id, {s: t, e: t + dur}); t += dur; return}   // the callout draws first
+    const n = [...it.text].length; m.set(it.id, {s: t, e: t + n * TYPE_CH}); t += n * TYPE_CH + (it.th || (k === 0 && /^(Risks|Challenge|Solution)$/.test(it.text)) ? TYPE_HEAD_GAP : TYPE_GAP)}); return {m, end: ts.length ? m.get(ts[ts.length - 1].id).e : 0}}
 function typeElapsed(){return typeRun ? performance.now() - typeRun.t0 : null}
 function typeView(list){
   if(!typeRun || !list.some(i => i.tb != null)) return list;
   const e = typeElapsed(), S = typeRun.sch || (typeRun.sch = typeSchedule(list)), out = [];
   for(const it of list){if(it.tb == null){out.push(it); continue} const q = S.m.get(it.id); if(!q || e >= q.e){out.push(it); continue} if(e < q.s) continue;
+    if(it.t !== 't' && it.t !== 'l'){out.push(it); continue}
+    if(it.t === 'l'){const p = clamp((e - q.s) / (q.e - q.s), 0, 1), k = p * p * (3 - 2 * p), n = {...it, x2: it.x1 + (it.x2 - it.x1) * k, y2: it.y1 + (it.y2 - it.y1) * k}; delete n.ar; out.push(n); continue}
     const ch = [...it.text], n = Math.floor((e - q.s) / TYPE_CH); out.push({...it, text: ch.slice(0, n).join('') + '\u258f'})}
   return out;
 }
@@ -1947,15 +1950,30 @@ function typeBullets(){
   const rest = items.filter(i => i.tb == null);
   let a = Infinity, b = Infinity, c = -Infinity, d = -Infinity; for(const it of rest){const q = bbox(it); a = Math.min(a, q.x); b = Math.min(b, q.y); c = Math.max(c, q.x + q.w); d = Math.max(d, q.y + q.h)}
   const z = view.z, fs = r1(clamp(22 / z, 3, 200)), hfs = r1(fs * 1.35), maxW = fs * 22, color = board.role === 'c' ? '#ea580c' : '#16a34a';
-  const lines = bul.map(t => wrapText('\u2022 ' + t, fs, {fs}, maxW, '\u2003')), head = ROLE[board.role];
-  const hm = measure(head, hfs, {fs: hfs, b: 1}), ms = lines.map(t => measure(t, fs, {fs}));
-  const bw = Math.max(...ms.map(m => m.w)), bh = ms.reduce((t, m) => t + m.h + fs * .45, 0);
+  // a line ending in ":" is a group heading (e.g. "Discover:"); the other lines are bullets
+  const rows = bul.map(t => /:$/.test(t) ? {h: 1, text: t.replace(/:\s*$/, '')} : {text: wrapText('\u2022 ' + t, fs, {fs}, maxW, '\u2003')});
+  const grouped = rows.some(r => r.h), ind = grouped ? fs * .9 : 0, gfs = r1(fs * 1.12);
+  const ms = rows.map(r => r.h ? measure(r.text, gfs, {fs: gfs, b: 1}) : measure(r.text, fs, {fs}));
+  const bw = Math.max(...ms.map((m, i) => m.w + (rows[i].h ? 0 : ind))), bh = ms.reduce((t, m, i) => t + m.h + fs * (rows[i].h ? .3 : .45) + (rows[i].h && i ? fs * .5 : 0), 0);
+  // Scenario 1's Solution is what happens on the traffic between the user and the GenAI app: list it on the right, with a callout from that traffic
+  const ic = rest.filter(i => i.t === 'i'), L = i => lblOf(i).toLowerCase(), ctr = i => ({x: i.x + i.w / 2, y: i.y + i.h / 2});
+  let call = null;
+  if(board.role === 's' && sessOf(board) === 0){const us = ic.filter(i => /\buser|client/.test(L(i))), ga = ic.filter(i => /gen\s*ai/.test(L(i)));
+    let best = null; for(const u of us) for(const g of ga){const p = ctr(u), q = ctr(g), dd = Math.hypot(p.x - q.x, p.y - q.y); if(!best || dd < best.d) best = {d: dd, x: (p.x + q.x) / 2, y: (p.y + q.y) / 2}}
+    call = best || {right: 1}}
   let x0, y0;
   if(!isFinite(a)){x0 = (W * .1 - view.x) / z; y0 = (titleTop() + 160 - view.y) / z}
-  else {const gap = fs * 2.5; y0 = b; x0 = a - gap - bw}   // Risks and Solution lists both go on the left of the drawing
+  else {const gap = fs * 2.5; y0 = b; x0 = call ? c + gap * 1.6 : a - gap - bw}   // lists go on the left of the drawing (Scenario 1 Solution: on the right)
   const out = []; let y = y0;
-  const mk = (text, f, o) => {const m = measure(text, f, {fs: f, b: o.b}), it = {id: rid(), t: 't', text, fs: f, c: o.c, x: r1(x0), y: r1(y), w: r1(m.w), h: r1(m.h), tb: out.length, free: 1}; if(o.b) it.b = 1; out.push(it); return it};
-  lines.forEach(t => {y += mk(t, fs, {c: '#1f2937'}).h + fs * .45});
+  if(call && call.x != null){   // a dot on the traffic, a line up above the drawing, then across to the list
+    const lw = r1(Math.max(fs * .14, 2 / z)), rr = fs * .45, yT = b - fs * 1.6, tx = x0 - fs * .7, ty = y0 + gfs * .6;
+    out.push({id: rid(), t: 'e', c: color, sw: lw, x: r1(call.x - rr), y: r1(call.y - rr), w: r1(rr * 2), h: r1(rr * 2), tb: out.length, free: 1});
+    out.push({id: rid(), t: 'l', c: color, w: lw, d: 1, x1: r1(call.x), y1: r1(call.y - rr), x2: r1(call.x), y2: r1(yT), tb: out.length, free: 1});
+    const kx = tx - fs * 1.4;
+    out.push({id: rid(), t: 'l', c: color, w: lw, d: 1, x1: r1(call.x), y1: r1(yT), x2: r1(kx), y2: r1(yT), tb: out.length, free: 1});
+    out.push({id: rid(), t: 'l', c: color, w: lw, d: 1, ar: 1, x1: r1(kx), y1: r1(yT), x2: r1(tx), y2: r1(ty), tb: out.length, free: 1})}
+  const mk = (text, f, o) => {const m = measure(text, f, {fs: f, b: o.b}), it = {id: rid(), t: 't', text, fs: f, c: o.c, x: r1(x0 + (o.dx || 0)), y: r1(y), w: r1(m.w), h: r1(m.h), tb: out.length, free: 1}; if(o.b) it.b = 1; if(o.th) it.th = 1; out.push(it); return it};
+  rows.forEach((r, i) => {if(r.h){if(i) y += fs * .5; y += mk(r.text, gfs, {b: 1, c: color, th: 1}).h + fs * .3} else y += mk(r.text, fs, {c: '#1f2937', dx: ind}).h + fs * .45});
   commit([...rest, ...out]);
   // keep the whole list on screen
   const sx = x0 * z + view.x, sy = y0 * z + view.y; if(sx < 0 || sy < 0 || (x0 + bw) * z + view.x > W || (y0 + bh) * z + view.y > H - 20) fit();
@@ -1977,7 +1995,7 @@ async function openBullets(){
   const ta2 = (id, v, ph) => `<textarea id="${id}" class="bta" rows="5" placeholder="${esc(ph)}">${esc((v || []).join('\n'))}</textarea>`;
   const fk = LS.get('bulFlow', 'gw') in FLOWS ? LS.get('bulFlow', 'gw') : 'gw';
   const html = `<div class="bulbox"><h3>Bullets</h3>
-    ${mine && pm ? `<label class="bl">Risks <small>one bullet per line, typed when you tap the RISKS tag</small></label>${ta2('bulC', bulOr(cB, 'c'), 'e.g. Shadow AI: no view of which AI apps are used')}
+    ${mine && pm ? `<label class="bl">Risks <small>one bullet per line, typed when you tap the RISKS tag; a line ending in : is a group heading</small></label>${ta2('bulC', bulOr(cB, 'c'), 'e.g. Shadow AI: no view of which AI apps are used')}
     <label class="bl">Solution <small>typed when you tap the SOLUTION tag</small></label>${ta2('bulS', bulOr(sB, 's'), 'e.g. NG-SWG with AI Guardrails')}`
     : `<p class="bn">Pair this board as Risks / Solution (in Boards) to add Risks and Solution bullets.</p>`}
     ${mine && pm ? `<div class="row" style="margin:8px 0 0"><span style="font-size:13px">Fill with defaults for</span><div class="seg">${SESSIONS.map((S, i) => `<button data-bdef="${i}" title="${esc(S.t)}">Session ${i + 1}</button>`).join('')}</div></div>` : ''}
@@ -2122,7 +2140,7 @@ $('#resetAll').onclick = async () => {const b = $('#resetAll'); if(!b.classList.
 const SESSIONS = [
   {t: 'Securing AI Apps Across the Workforce', s: 'One prompt, from a user to an AI application and back', old: 'One Prompt, Five Risks Closed', re: /securing ai apps|one prompt|five risks closed|session\s*1\b|^\s*1\s*[-_.:\s]/,
     risks: ['Shadow AI', 'Blind spots beyond the browser', 'No Audit trail', 'Sensitive data in prompts', 'Unsafe responses'],
-    sol: ['AI Command Center', 'AISecOps Risk Agent', 'Netskope Client (endpoint and network)', 'Granular Controls', 'DLP', 'AI Guardrails']},
+    sol: ['Discover:', 'AI Command Center', 'Govern:', 'AISecOps Risk Agent', 'Real-time Granular Controls', 'Protect:', 'DLP', 'Threat Protection', 'AI Guardrails']},
   {t: 'Securing AI Agents, Endpoint to Cloud', s: 'One coding agent, its MCP servers and its tool calls', old: 'One Agent, Five Places Where Risk Gets In', re: /securing ai agents|coding agent|one agent|every tool call|session\s*2\b|^\s*2\s*[-_.:\s]/,
     risks: ['Unknown agents and MCP servers', 'Unsanctioned MCP servers', 'Unrestricted actions', 'Data leaving through tools', 'Hijacked agents'],
     sol: ['AI Command Center', 'Agentic Broker', 'Agent Action Control', 'DLP for MCP', 'AI Guardrails']},

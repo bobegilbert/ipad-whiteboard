@@ -94,6 +94,9 @@ A new board starts with the previous board's title.
     **Fill with defaults for Session 1 / 2 / 3** in the Bullets config loads them for editing.
   - Tap the **RISKS** or **SOLUTION** tag under the title. Each bullet types itself letter by letter, with 10 seconds between bullets. This also shows on the Mac viewer.
   - Both lists (Risks and Solution) go on the left of the drawing; the view zooms out if needed to show the whole list.
+  - A line ending in `:` (for example `Discover:`) is a group heading; the lines under it are its bullets.
+  - Scenario 1's Solution (Discover / Govern / Protect) goes on the right instead, with a callout from the traffic between
+    the User (or Netskope Client) and the GenAI App icons.
   - Tap the tag while it types to show everything at once; tap it again later to retype it (the old list is replaced). Undo removes it.
 
 ## Traffic flows
