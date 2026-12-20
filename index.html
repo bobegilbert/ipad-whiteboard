@@ -1277,7 +1277,7 @@ const cloud = {
 };
 let syncMsg = 'Saved on this device';
 // Where boards are kept matters on iPad: the Home Screen app and a Safari tab each have their own, separate boards.
-const APPV = 'v55';
+const APPV = 'v56';
 const WHERE = window.claude ? '' : (matchMedia('(display-mode: standalone)').matches || navigator.standalone) ? 'Home Screen app' : 'Safari tab (its boards are separate from the Home Screen app)';
 function setSync(m){syncMsg = m; const el = $('#sync'); if(el) el.textContent = m + (WHERE ? ' \u00b7 ' + metas.size + ' board' + (metas.size === 1 ? '' : 's') + ' \u00b7 ' + WHERE + ' \u00b7 ' + APPV : '')}
 
@@ -1800,6 +1800,8 @@ async function prezGif(){
 // What each step draws: in = sources to hub, out = hub to destinations (requests); back = destinations to hub, home = hub to sources (responses);
 // hub / hubB = a number beside the hub (on one side or the other) for work done inside it.
 const STD_MAP = [['in'], ['hub'], ['hub'], ['out'], ['back'], ['home'], ['hubB']];
+// NG-SWG: step 3 covers the trip to the GenAI app and back (inspection and policy on both), so its lines draw together
+const SWG_MAP = [['in'], ['hub'], ['out', 'back'], ['home'], ['hubB']];
 const FLOWS = {
   gw: {name: 'AI Gateway', hub: /ai\s*gateway/, map: STD_MAP, need: 'an app or agent on the left and an LLM on the right',
     pick(ic, L, cx){const llm = ic.filter(i => /\bllms?\b|model/.test(L(i))); if(!llm.length) return null; const lx = Math.min(...llm.map(cx));
@@ -1823,7 +1825,7 @@ const FLOWS = {
       'Response inspected: DLP + threat protection',
       'Response returned to the calling app / agent',
       'Every call logged in Netskope']},
-  swg: {name: 'NG-SWG', hub: /new\s*edge/, map: STD_MAP, side: 'right', need: 'a Netskope Client, NewEdge and a GenAI App (Client at the bottom, GenAI App at the top)',
+  swg: {name: 'NG-SWG', hub: /new\s*edge/, map: SWG_MAP, side: 'right', need: 'a Netskope Client, NewEdge and a GenAI App (Client at the bottom, GenAI App at the top)',
     // only the Netskope Client, NewEdge and a GenAI App are needed; AI in SaaS is optional and used only when there's no GenAI App
     pick(ic, L, cx, cy){const cl = ic.filter(i => /client/.test(L(i))).sort((a, b) => cy(b) - cy(a))[0]; if(!cl) return null;
       const others = ic.filter(i => i !== cl && !/client|edge|swg/.test(L(i))), above = others.filter(i => cy(i) < cy(cl)), pool = above.length ? above : others;
@@ -1832,9 +1834,7 @@ const FLOWS = {
     steps: [
       'Netskope Client steers the user\u2019s web and AI app traffic to NewEdge',
       'NG-SWG in NewEdge, the forward proxy, decrypts and identifies the app',
-      'Request checked against policy: allow, block or coach',
-      'Allowed request forwarded to the GenAI app',
-      'App response returns to NG-SWG and is inspected',
+      'Traffic is inspected and policy applied for threat protection, AI Guardrails, and DLP',
       'Response delivered to the user through the Netskope Client',
       'Every transaction logged in Netskope']}
 };
@@ -1872,7 +1872,7 @@ function addFlow(kind){
   };
   const sIn = stepOf('in'), sHome = stepOf('home'), sOut = stepOf('out'), sBack = stepOf('back');
   [...srcs].sort((a, b) => a.y - b.y || a.x - b.x).forEach((s2, i) => hop(s2, gw, i ? 0 : sIn, i || sHome === sBack ? 0 : sHome, sIn, sHome));   // number each step once
-  [...dsts].sort((a, b) => a.y - b.y || a.x - b.x).forEach((l, i) => hop(gw, l, i ? 0 : sOut, i ? 0 : sBack, sOut, sBack));
+  [...dsts].sort((a, b) => a.y - b.y || a.x - b.x).forEach((l, i) => hop(gw, l, i ? 0 : sOut, i || sBack === sOut ? 0 : sBack, sOut, sBack));
   // steps that happen inside the hub: numbers beside it (above / below it, or to its sides when the flow runs top to bottom)
   {const gb = bbox(gw), A = [], B = []; M.forEach((x, i) => {if(x.includes('hub')) A.push(i + 1); if(x.includes('hubB')) B.push(i + 1)});
     const color = n => n === M.length && B.includes(n) ? '#6b7280' : REQ;
@@ -1992,6 +1992,9 @@ document.addEventListener('pointerdown', e => {
 }, true);
 
 /* ---------- Bullets config: Challenge / Solution bullets for this pair, and the step text of each traffic flow ---------- */
+function fixSwgSteps(){if(LS.get('swg56')) return; const all = LS.get('flowSteps', {}), c = all.swg;
+  if(c && c.length > 5){all.swg = [c[0] || '', c[1] || '', '', c[5] || '', c[6] || '']; LS.set('flowSteps', all)} LS.set('swg56', 1)}
+fixSwgSteps();
 function flowSteps(k){const c = LS.get('flowSteps', {})[k] || []; return FLOWS[k].steps.map((d, i) => (c[i] && c[i].trim()) || d)}
 async function openBullets(){
   const pm = pairOf(); let other = null; if(pm){try{other = await store.loadBoard(pm.id)}catch{}}

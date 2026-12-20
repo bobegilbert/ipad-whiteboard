@@ -117,7 +117,7 @@ Tap the button again during the build to show everything at once. Tap it after m
 |---|---|---|
 | **AI Gateway** | App and/or agent on the left, LLM on the right | Based on [Netskope AI Gateway docs](https://docs.netskope.com/en/ai-gateway-overview) |
 | **Agentic Reverse Proxy** | Agent + MCP server on the left and on the right | Based on the beta description (routed URL, DLP, threat protection, logging) |
-| **NG-SWG** | Netskope Client at the bottom, NewEdge in the middle, GenAI App at the top (AI in SaaS is optional) | Traffic steering → forward proxy → policy → app → response |
+| **NG-SWG** | Netskope Client at the bottom, NewEdge in the middle, GenAI App at the top (AI in SaaS is optional) | 5 steps: traffic steering → forward proxy decrypts and identifies the app → inspection and policy (threat protection, AI Guardrails, DLP) on the trip to the app and back → response to the user → logging |
 
 ## Present on a Mac at full width
 
