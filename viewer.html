@@ -1174,8 +1174,9 @@ function fit(){
   if(!items.length){view.x = 0; view.y = 0; view.z = 1; redraw(); viewChanged(); return}
   let a = Infinity, b = Infinity, c = -Infinity, d = -Infinity;
   for(const it of items){const q = bbox(it); a = Math.min(a, q.x); b = Math.min(b, q.y); c = Math.max(c, q.x + q.w); d = Math.max(d, q.y + q.h)}
-  const pad = 80, z = clamp(Math.min((W - pad * 2) / (c - a || 1), (H - pad * 2) / (d - b || 1)), .1, 4);
-  view.z = z; view.x = W / 2 - (a + c) / 2 * z; view.y = H / 2 - (b + d) / 2 * z; redraw(); viewChanged();
+  const pad = 80, top = board && board.title && (board.title.t || board.title.s) ? titleTop() + titleSizes(W).f1 * (board.title.s ? 1.9 : 1.3) + 20 : pad;   // keep clear of the title
+  const z = clamp(Math.min((W - pad * 2) / (c - a || 1), (H - top - pad) / (d - b || 1)), .1, 4);
+  view.z = z; view.x = W / 2 - (a + c) / 2 * z; view.y = top + (H - top - pad) / 2 - (b + d) / 2 * z; redraw(); viewChanged();
 }
 function setChrome(on){dock.hidden = !on; $('#peek').hidden = on; if(!on){clearSel(); redraw()}}
 $('#peek').onclick = () => setChrome(true);
@@ -1276,7 +1277,7 @@ const cloud = {
 };
 let syncMsg = 'Saved on this device';
 // Where boards are kept matters on iPad: the Home Screen app and a Safari tab each have their own, separate boards.
-const APPV = 'v47';
+const APPV = 'v48';
 const WHERE = window.claude ? '' : (matchMedia('(display-mode: standalone)').matches || navigator.standalone) ? 'Home Screen app' : 'Safari tab (its boards are separate from the Home Screen app)';
 function setSync(m){syncMsg = m; const el = $('#sync'); if(el) el.textContent = m + (WHERE ? ' \u00b7 ' + metas.size + ' board' + (metas.size === 1 ? '' : 's') + ' \u00b7 ' + WHERE + ' \u00b7 ' + APPV : '')}
 
@@ -1822,14 +1823,17 @@ const FLOWS = {
       'Response inspected: DLP + threat protection',
       'Response returned to the calling app / agent',
       'Every call logged in Netskope']},
-  swg: {name: 'NG-SWG', hub: /new\s*edge/, map: STD_MAP, side: 'right', need: 'a Netskope Client at the bottom, GenAI App / AI in SaaS icons at the top and NewEdge in between',
+  swg: {name: 'NG-SWG', hub: /new\s*edge/, map: STD_MAP, side: 'right', need: 'a Netskope Client, NewEdge and a GenAI App (Client at the bottom, GenAI App at the top)',
+    // only the Netskope Client, NewEdge and a GenAI App are needed; AI in SaaS is optional and used only when there's no GenAI App
     pick(ic, L, cx, cy){const cl = ic.filter(i => /client/.test(L(i))).sort((a, b) => cy(b) - cy(a))[0]; if(!cl) return null;
-      return {left: [cl], right: ic.filter(i => i !== cl && cy(i) < cy(cl) && /genai|saas|\bapps?\b|ai in/.test(L(i)) && !/client|edge|swg/.test(L(i)))}},
+      const others = ic.filter(i => i !== cl && !/client|edge|swg/.test(L(i))), above = others.filter(i => cy(i) < cy(cl)), pool = above.length ? above : others;
+      const gen = pool.filter(i => /gen\s*ai/.test(L(i)));
+      return {left: [cl], right: gen.length ? gen : pool.filter(i => /saas|\bapps?\b|ai in/.test(L(i)))}},
     steps: [
       'Netskope Client steers the user\u2019s web and AI app traffic to NewEdge',
       'NG-SWG in NewEdge, the forward proxy, decrypts and identifies the app',
       'Request checked against policy: allow, block or coach',
-      'Allowed request forwarded to the GenAI app / AI in SaaS',
+      'Allowed request forwarded to the GenAI app',
       'App response returns to NG-SWG and is inspected',
       'Response delivered to the user through the Netskope Client',
       'Every transaction logged in Netskope']}
