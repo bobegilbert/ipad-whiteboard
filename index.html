@@ -145,7 +145,7 @@ body.viewer #stage{pointer-events:none}
 .ib.txt.arm{background:#2f6bff;color:#fff}
 .card{position:relative}.card .role{position:absolute;left:6px;top:6px;z-index:1;font-size:10px;padding:2px 6px}
 .pgrp{grid-column:1/-1;border:1.5px dashed #d1d5db;border-radius:16px;padding:6px 10px 10px}
-.pgh{font-size:12px;font-weight:700;color:#6b7280;text-transform:uppercase;letter-spacing:.05em;padding:2px 2px 6px}
+.pgh{font-size:14px;font-weight:700;color:#374151;padding:2px 2px 6px}
 .pgc{display:grid;grid-template-columns:repeat(auto-fill,minmax(380px,1fr));gap:10px}
 .prow{padding:0 6px 4px;display:flex;flex-wrap:wrap;gap:0 2px}
 .role{display:inline-block;font-size:11px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;padding:2px 7px;border-radius:6px;margin-bottom:3px;color:#fff}
@@ -1276,14 +1276,14 @@ const cloud = {
 };
 let syncMsg = 'Saved on this device';
 // Where boards are kept matters on iPad: the Home Screen app and a Safari tab each have their own, separate boards.
-const APPV = 'v46';
+const APPV = 'v47';
 const WHERE = window.claude ? '' : (matchMedia('(display-mode: standalone)').matches || navigator.standalone) ? 'Home Screen app' : 'Safari tab (its boards are separate from the Home Screen app)';
 function setSync(m){syncMsg = m; const el = $('#sync'); if(el) el.textContent = m + (WHERE ? ' \u00b7 ' + metas.size + ' board' + (metas.size === 1 ? '' : 's') + ' \u00b7 ' + WHERE + ' \u00b7 ' + APPV : '')}
 
 const metas = new Map(); // id -> {id,name,updated,created,thumb,src,synced}
 const store = {
   async saveBoard(b){
-    const meta = {id: b.id, name: b.name, created: b.created, updated: b.updated, thumb: b.thumb, pair: b.pair || null, role: b.role || null, synced: metas.get(b.id)?.synced || false, src: 'local'};
+    const meta = {id: b.id, name: b.name, created: b.created, updated: b.updated, thumb: b.thumb, pair: b.pair || null, role: b.role || null, title: b.title || null, synced: metas.get(b.id)?.synced || false, src: 'local'};
     metas.set(b.id, meta);
     if(b.id !== 'viewer') spare.put(b);
     await idb.set('board:' + b.id, b); await idb.set('meta:' + b.id, meta);
@@ -1391,6 +1391,10 @@ $('#newBoard').onclick = async () => {await newBoard(); closeBoards(); toast('Ne
 let renaming = null, arming = null, pairing = null;
 const IC_DUP = '<svg viewBox="0 0 24 24"><rect x="8.5" y="8.5" width="11" height="11" rx="2"/><path d="M15.5 8.5V6.5a2 2 0 0 0-2-2h-7a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h2"/></svg>';
 const IC_EDIT = '<svg viewBox="0 0 24 24"><path d="M4 20l4.2-1L19 8.2a2.1 2.1 0 0 0-3-3L5.2 16z"/></svg>', IC_DEL = '<svg viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>';
+// "Scenario N: title" above each pair: N comes from the session its title belongs to, otherwise from its place in the list
+function scnHead(a, b, pos){const ex = x => x && x.title ? SESSIONS.findIndex(S => x.title.t === S.t || x.title.t === S.old) : -1;
+  let k = [a, b].map(ex).find(x => x >= 0); if(k == null) k = [a, b].map(x => x && x.title ? sessOf(x) : -1).find(x => x >= 0); const i = k != null && k >= 0 ? k : pos - 1;
+  return 'Scenario ' + (i + 1) + (SESSIONS[i] ? ': ' + esc(SESSIONS[i].t) : '')}
 function renderBoards(){
   {const ra = $('#resetAll'); if(ra){ra.hidden = ![...defIds].some(id => metas.has(id)); if(!ra.classList.contains('arm')) ra.textContent = 'Reset all to default'}}
   setSync(syncMsg); {const n = namePairs().length; const ap = $('#autoPair'); ap.hidden = !n; ap.textContent = 'Pair ' + n + ' by name'}
@@ -1411,7 +1415,7 @@ function renderBoards(){
       <button class="ib" data-ren aria-label="Rename" title="Rename">${IC_EDIT}</button>${m.fresh ? '' : `<button class="ib" data-dup aria-label="Duplicate" title="Duplicate">${IC_DUP}</button>`}${m.fresh ? '' : `<button class="ib del ${arming === m.id ? 'arm' : ''}" data-del aria-label="Delete" title="Delete">${arming === m.id ? 'Delete?' : IC_DEL}</button>`}`}</div>${m.fresh ? '' : `<div class="prow">${m.pair && metas.has(m.pair) ? `<button class="ib txt" data-unpair title="Unlink this Risks / Solution pair">Unlink pair</button>` : `<button class="ib txt ${pairing === m.id ? 'arm' : ''}" data-pair title="Pair as Risks / Solution">${pairing === m.id ? 'Cancel pairing' : 'Pair as Risks / Solution'}</button>`}<button class="ib txt" data-mkdef title="Store this board as it is now as its default">Make default</button>${defIds.has(m.id) ? `<button class="ib txt ${defArm === m.id ? 'arm' : ''}" data-rsdef title="Put this board back to its default">${defArm === m.id ? 'Reset?' : 'Reset to default'}</button>` : ''}</div>`}</div>`;
   // a Challenge and its Solution sit together on their own row
   const parts = []; let scn = 0; for(let i = 0; i < all.length; i++){const m = all[i], n = all[i + 1];
-    if(m.role === 'c' && n && n.id === m.pair && n.pair === m.id){parts.push(`<div class="pgrp"><div class="pgh">Scenario ${++scn}</div><div class="pgc">${cardH(m)}${cardH(n)}</div></div>`); i++}
+    if(m.role === 'c' && n && n.id === m.pair && n.pair === m.id){parts.push(`<div class="pgrp"><div class="pgh">${scnHead(m, n, ++scn)}</div><div class="pgc">${cardH(m)}${cardH(n)}</div></div>`); i++}
     else parts.push(cardH(m))}
   $('#cards').innerHTML = (parts.length ? parts.join('') : '<p style="padding:0 0 10px;color:#6b7280">No boards yet.</p>') + versionsHtml();
   {const vr = $('#vrn'); if(vr){vr.focus(); vr.select(); const done = async ok => {if(verRen == null) return; const id = verRen; verRen = null; const v = verList.find(x => x.vid === id), n = vr.value.trim(); if(ok && v && n){v.name = n; await idb.set('ver:' + v.vid, v)} renderBoards()};
@@ -2142,6 +2146,7 @@ async function boot(){
   if(!ok) setSync('This browser can\u2019t save boards on this device');
   for(const m of await idb.all('meta:')) metas.set(m.id, m);
   await recoverBoards();
+  for(const m of metas.values()) if(!('title' in m)){const b = await idb.get('board:' + m.id); m.title = (b && b.title) || null}   // older list entries don't carry the title
   try{await loadVersions(); await loadDefaults(); await applySessionTitles(); await applySession1Title()}catch(e){console.warn(e)}
   {const sn = await idb.get('settings:sections'); if(sn && Array.isArray(sn.names) && sn.names.length === SECS) secNames = sn}
   if(!LS.get('secSess40', false)){secNames = {names: ['Session 1', 'Session 2', 'Session 3'], updated: Date.now()}; await store.putSections(); LS.set('secSess40', true)}   // Bob renamed the shape sections to the three sessions
