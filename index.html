@@ -1275,7 +1275,7 @@ const cloud = {
 };
 let syncMsg = 'Saved on this device';
 // Where boards are kept matters on iPad: the Home Screen app and a Safari tab each have their own, separate boards.
-const APPV = 'v42';
+const APPV = 'v43';
 const WHERE = window.claude ? '' : (matchMedia('(display-mode: standalone)').matches || navigator.standalone) ? 'Home Screen app' : 'Safari tab (its boards are separate from the Home Screen app)';
 function setSync(m){syncMsg = m; const el = $('#sync'); if(el) el.textContent = m + (WHERE ? ' \u00b7 ' + metas.size + ' board' + (metas.size === 1 ? '' : 's') + ' \u00b7 ' + WHERE + ' \u00b7 ' + APPV : '')}
 
@@ -2064,10 +2064,10 @@ const SESSIONS = [
   {t: 'Securing AI Apps Across the Workforce', s: 'One prompt, from a user to an AI application and back', old: 'One Prompt, Five Risks Closed', re: /securing ai apps|one prompt|five risks closed|session\s*1\b|^\s*1\s*[-_.:\s]/,
     risks: ['Shadow AI', 'Blind spots beyond the browser', 'No Audit trail', 'Sensitive data in prompts', 'Unsafe responses'],
     sol: ['AI Command Center', 'AISecOps Risk Agent', 'Netskope Client (endpoint and network)', 'Granular Controls', 'DLP', 'AI Guardrails']},
-  {t: 'One Agent, Five Places Where Risk Gets In', s: 'Agents and MCP Servers', re: /coding agent|one agent|every tool call|session\s*2\b|^\s*2\s*[-_.:\s]/,
+  {t: 'Securing AI Agents, Endpoint to Cloud', s: 'One coding agent, its MCP servers and its tool calls', old: 'One Agent, Five Places Where Risk Gets In', re: /securing ai agents|coding agent|one agent|every tool call|session\s*2\b|^\s*2\s*[-_.:\s]/,
     risks: ['Unknown agents and MCP servers', 'Unsanctioned MCP servers', 'Unrestricted actions', 'Data leaving through tools', 'Hijacked agents'],
     sol: ['AI Command Center', 'Agentic Broker', 'Agent Action Control', 'DLP for MCP', 'AI Guardrails']},
-  {t: 'One Chatbot, Five Places Where Risk Gets In', s: 'A bank\u2019s customer service chatbot on Amazon Bedrock inside its own VPC.', re: /bank|chatbot|one gateway|session\s*3\b|^\s*3\s*[-_.:\s]/,
+  {t: 'Securing Self-Hosted AI in a Hyperscaler', s: 'One customer chatbot running on Amazon Bedrock inside its own AWS account', old: 'One Chatbot, Five Places Where Risk Gets In', re: /self-hosted|hyperscaler|bank|chatbot|one gateway|session\s*3\b|^\s*3\s*[-_.:\s]/,
     risks: ['No visibility into calls', 'Tested once, if at all', 'Unpredictable cost', 'Sensitive data to the model', 'Unsafe output'],
     sol: ['AI Gateway', 'Visibility into user, app, model, tokens', 'AI Red Teaming', 'DLP for East-West traffic', 'AI Guardrails']}];
 function sessOf(b){if(!b) return -1; const parts = [(b.title && b.title.t) || '', (b.title && b.title.s) || '', b.name || ''].map(x => x.toLowerCase());
@@ -2076,9 +2076,9 @@ function sessOf(b){if(!b) return -1; const parts = [(b.title && b.title.t) || ''
 const defBul = (b, role) => {const k = sessOf(b); return k < 0 ? [] : (role === 'c' ? SESSIONS[k].risks : SESSIONS[k].sol).slice()};
 // v42: Session 1's title changed; boards that carry the v39 Session 1 title get the new one
 async function applySession1Title(){
-  if(LS.get('sess1Title42', false)) return; const S = SESSIONS[0];
-  for(const m of metas.values()){const b = await idb.get('board:' + m.id); if(b && b.title && b.title.t === S.old) await editBoard(b.id, x => {x.title = {t: S.t, s: S.s}; x.updated = Date.now()})}
-  LS.set('sess1Title42', true)}
+  if(LS.get('sessTitle43', false)) return;
+  for(const m of metas.values()){const b = await idb.get('board:' + m.id); const S = b && b.title && SESSIONS.find(S => S.old && b.title.t === S.old); if(S) await editBoard(b.id, x => {x.title = {t: S.t, s: S.s}; x.updated = Date.now()})}
+  LS.set('sessTitle43', true)}
 async function applySessionTitles(){
   if(LS.get('sessTitles39', false)) return; const hits = new Map();
   for(const m of metas.values()){const b = await idb.get('board:' + m.id); if(!b) continue;
