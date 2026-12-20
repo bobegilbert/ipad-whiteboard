@@ -1277,7 +1277,7 @@ const cloud = {
 };
 let syncMsg = 'Saved on this device';
 // Where boards are kept matters on iPad: the Home Screen app and a Safari tab each have their own, separate boards.
-const APPV = 'v51';
+const APPV = 'v52';
 const WHERE = window.claude ? '' : (matchMedia('(display-mode: standalone)').matches || navigator.standalone) ? 'Home Screen app' : 'Safari tab (its boards are separate from the Home Screen app)';
 function setSync(m){syncMsg = m; const el = $('#sync'); if(el) el.textContent = m + (WHERE ? ' \u00b7 ' + metas.size + ' board' + (metas.size === 1 ? '' : 's') + ' \u00b7 ' + WHERE + ' \u00b7 ' + APPV : '')}
 
@@ -1925,7 +1925,7 @@ $('#flowBtn').onclick = () => {if(flowRun){flowStop(); return} openFlows()};
    They are placed right of the drawing when there's room on screen, otherwise under it. Generated items carry tb (order). */
 const TYPE_CH = 45, TYPE_GAP = 10000, TYPE_HEAD_GAP = 900; let typeRun = null, roleRect = null;
 function typeSchedule(list){const ts = list.filter(i => i.tb != null).sort((a, b) => a.tb - b.tb); let t = 0; const m = new Map();
-  ts.forEach((it, k) => {const n = [...it.text].length; m.set(it.id, {s: t, e: t + n * TYPE_CH}); t += n * TYPE_CH + (k === 0 ? TYPE_HEAD_GAP : TYPE_GAP)}); return {m, end: ts.length ? m.get(ts[ts.length - 1].id).e : 0}}
+  ts.forEach((it, k) => {const n = [...it.text].length; m.set(it.id, {s: t, e: t + n * TYPE_CH}); t += n * TYPE_CH + (k === 0 && /^(Risks|Challenge|Solution)$/.test(it.text) ? TYPE_HEAD_GAP : TYPE_GAP)}); return {m, end: ts.length ? m.get(ts[ts.length - 1].id).e : 0}}
 function typeElapsed(){return typeRun ? performance.now() - typeRun.t0 : null}
 function typeView(list){
   if(!typeRun || !list.some(i => i.tb != null)) return list;
@@ -1949,13 +1949,12 @@ function typeBullets(){
   const z = view.z, fs = r1(clamp(22 / z, 3, 200)), hfs = r1(fs * 1.35), maxW = fs * 22, color = board.role === 'c' ? '#ea580c' : '#16a34a';
   const lines = bul.map(t => wrapText('\u2022 ' + t, fs, {fs}, maxW, '\u2003')), head = ROLE[board.role];
   const hm = measure(head, hfs, {fs: hfs, b: 1}), ms = lines.map(t => measure(t, fs, {fs}));
-  const bw = Math.max(hm.w, ...ms.map(m => m.w)), bh = hm.h + fs * .5 + ms.reduce((t, m) => t + m.h + fs * .45, 0);
+  const bw = Math.max(...ms.map(m => m.w)), bh = ms.reduce((t, m) => t + m.h + fs * .45, 0);
   let x0, y0;
   if(!isFinite(a)){x0 = (W * .1 - view.x) / z; y0 = (titleTop() + 160 - view.y) / z}
   else {const gap = fs * 2.5; y0 = b; x0 = a - gap - bw}   // Risks and Solution lists both go on the left of the drawing
   const out = []; let y = y0;
   const mk = (text, f, o) => {const m = measure(text, f, {fs: f, b: o.b}), it = {id: rid(), t: 't', text, fs: f, c: o.c, x: r1(x0), y: r1(y), w: r1(m.w), h: r1(m.h), tb: out.length, free: 1}; if(o.b) it.b = 1; out.push(it); return it};
-  y += mk(head, hfs, {b: 1, c: color}).h + fs * .5;
   lines.forEach(t => {y += mk(t, fs, {c: '#1f2937'}).h + fs * .45});
   commit([...rest, ...out]);
   // keep the whole list on screen
