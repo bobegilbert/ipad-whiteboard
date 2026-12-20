@@ -89,7 +89,7 @@ A new board starts with the previous board's title.
   What was there before a reset is kept under Saved versions as "Before last reset". Defaults are included in backups.
 - **Session titles:** Edit title has **Session 1 / 2 / 3** buttons that fill in each session's title and subtitle.
 - **Typed Risks / Solution bullets:**
-  - Add them in **••• More > Bullets**, one bullet per line (Risks and Solution for the current pair).
+  - Add them in **••• More > Risks / Solution**, one bullet per line (Risks and Solution for the current pair).
   - Each session has default bullets, used when a board has none of its own (the board's session is found from its title).
     **Fill with defaults for Session 1 / 2 / 3** in the Bullets config loads them for editing.
   - Tap the **RISKS** or **SOLUTION** tag under the title. Each bullet types itself letter by letter, with 10 seconds between bullets. This also shows on the Mac viewer.
@@ -107,7 +107,7 @@ It then builds the diagram one step at a time:
 - the step number appears on the diagram, then its bullet appears;
 - the next step follows 10 seconds later.
 
-The steps are listed at the top right of the diagram. Change their wording in **••• More > Bullets** under Session 1 (NG-SWG), Session 2 (Agentic Reverse Proxy)
+The steps are listed at the top right of the diagram. Change their wording in **••• More > Risks / Solution** under Session 1 (NG-SWG), Session 2 (Agentic Reverse Proxy)
 or Session 3 (AI Gateway), one step per line;
 an empty line keeps the default); new flows use your text.
 

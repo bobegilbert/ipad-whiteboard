@@ -1032,7 +1032,7 @@ $('#moreBtn').onclick = () => {
   ${LIVE_OK ? `<button class="mi" id="mLive">${lv.on ? (lv.conns.size ? 'Presenting on Mac' : 'Present on Mac: on') : 'Present on Mac'}</button>` : ''}
   <button class="mi" id="mTitle">${board.title && (board.title.t || board.title.s) ? 'Edit title' : 'Add title'}</button>
   <button class="mi" id="mVer">Save a version</button>
-  <button class="mi" id="mBul">Bullets</button>
+  <button class="mi" id="mBul">Risks / Solution</button>
   <button class="mi" id="mExp">Export as image (PNG)</button>
   <button class="mi" id="mBak">Back up all boards</button>
   <button class="mi" id="mRes">Restore from backup</button>
@@ -1277,7 +1277,7 @@ const cloud = {
 };
 let syncMsg = 'Saved on this device';
 // Where boards are kept matters on iPad: the Home Screen app and a Safari tab each have their own, separate boards.
-const APPV = 'v56';
+const APPV = 'v57';
 const WHERE = window.claude ? '' : (matchMedia('(display-mode: standalone)').matches || navigator.standalone) ? 'Home Screen app' : 'Safari tab (its boards are separate from the Home Screen app)';
 function setSync(m){syncMsg = m; const el = $('#sync'); if(el) el.textContent = m + (WHERE ? ' \u00b7 ' + metas.size + ' board' + (metas.size === 1 ? '' : 's') + ' \u00b7 ' + WHERE + ' \u00b7 ' + APPV : '')}
 
@@ -2001,7 +2001,7 @@ async function openBullets(){
   const mine = board.role || null, cB = mine === 'c' ? board : other, sB = mine === 's' ? board : other, bulOr = (b, r) => b && b.bul && b.bul.length ? b.bul : defBul(board, r);
   const ta2 = (id, v, ph) => `<textarea id="${id}" class="bta" rows="5" placeholder="${esc(ph)}">${esc((v || []).join('\n'))}</textarea>`;
   const fk = LS.get('bulFlow', 'gw') in FLOWS ? LS.get('bulFlow', 'gw') : 'gw';
-  const html = `<div class="bulbox"><h3>Bullets</h3>
+  const html = `<div class="bulbox"><h3>Risks / Solution</h3>
     ${mine && pm ? `<label class="bl">Risks <small>one bullet per line, typed when you tap the RISKS tag; a line ending in : is a group heading</small></label>${ta2('bulC', bulOr(cB, 'c'), 'e.g. Shadow AI: no view of which AI apps are used')}
     <label class="bl">Solution <small>typed when you tap the SOLUTION tag</small></label>${ta2('bulS', bulOr(sB, 's'), 'e.g. NG-SWG with AI Guardrails')}`
     : `<p class="bn">Pair this board as Risks / Solution (in Boards) to add Risks and Solution bullets.</p>`}
@@ -2025,7 +2025,7 @@ async function openBullets(){
     const bc = parse('#bulC'), bs = parse('#bulS');
     if(mine && pm){const cId = mine === 'c' ? board.id : pm.id, sId = mine === 's' ? board.id : pm.id;
       await editBoard(cId, b => {b.bul = bc}); await editBoard(sId, b => {b.bul = bs})}
-    closePop(); toast('Bullets saved.' + (Object.keys(draft).length ? ' New traffic flows use the new steps.' : ''), 2500);
+    closePop(); toast('Risks / Solution saved.' + (Object.keys(draft).length ? ' New traffic flows use the new steps.' : ''), 2500);
   };
 }
 if($('#playBtn')) $('#playBtn').onclick = () => {openPrez(prez.target ? '3d' : '2d'); if(LS.get('prezFs', false)) prezFs(true); prezFsLabel()};
