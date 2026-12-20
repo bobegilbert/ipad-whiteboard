@@ -169,6 +169,11 @@ body.viewer #stage{pointer-events:none}
 .tile.insb{box-shadow:-5px 0 0 -1px var(--acc)}.tile.insa{box-shadow:5px 0 0 -1px var(--acc)}
 #selN{color:#aab2bf;font-size:13px;align-self:center;padding:0 6px 0 8px}#selN:empty{display:none}
 .b.multi::after{content:"";position:absolute;right:5px;bottom:5px;width:8px;height:8px;border:1.5px dashed currentColor;border-radius:2px}
+.bulbox{width:min(460px,calc(100vw - 40px))}
+.bulbox .bl{display:block;font-size:13px;font-weight:600;margin:12px 2px 4px}.bulbox .bl small{font-weight:400;color:var(--mute);margin-left:4px}
+.bulbox .bta{width:100%;box-sizing:border-box;background:var(--dock2);color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:8px 10px;font:15px/1.4 -apple-system,system-ui,sans-serif;resize:vertical}
+.bulbox .seg{margin-bottom:6px}.bulbox .bn{font-size:13px;color:var(--mute);margin:8px 2px}
+.bulbox .brow{display:flex;gap:8px;align-items:center;justify-content:space-between;margin-top:10px}.bulbox .brow .mi{width:auto}
 #upd{position:fixed;z-index:71;left:50%;bottom:calc(18px + env(safe-area-inset-bottom));transform:translateX(-50%);background:#2f6bff;color:#fff;border:0;border-radius:999px;padding:12px 20px;font:600 15px -apple-system,system-ui,sans-serif;box-shadow:0 8px 24px rgba(0,0,0,.3)}
 #upd[hidden]{display:none}
 #toast{position:fixed;z-index:70;left:50%;top:calc(16px + env(safe-area-inset-top));transform:translate(-50%,-140%);opacity:0;visibility:hidden;background:#14171c;color:#fff;padding:10px 16px;border-radius:12px;font-size:14px;max-width:min(520px,calc(100vw - 32px));text-align:center;transition:transform .25s;pointer-events:none}
@@ -415,7 +420,8 @@ function renderBase(){
   drawBg(c, board && board.bg);
   c.setTransform(dpr * view.z, 0, 0, dpr * view.z, dpr * view.x, dpr * view.y);
   const vw = {x: -view.x / view.z, y: -view.y / view.z, w: W / view.z, h: H / view.z};
-  drawItems(c, flowView(items), it => {if(hidden.has(it.id)) return true; const b = bbox(it); return b.x > vw.x + vw.w || b.y > vw.y + vw.h || b.x + b.w < vw.x || b.y + b.h < vw.y});
+  roleRect = null;
+  drawItems(c, typeView(flowView(items)), it => {if(hidden.has(it.id)) return true; const b = bbox(it); return b.x > vw.x + vw.w || b.y > vw.y + vw.h || b.x + b.w < vw.x || b.y + b.h < vw.y});
   let th = 0; if(board && board.title){c.setTransform(dpr, 0, 0, dpr, 0, 0); th = drawTitle(c, W / 2, titleTop(), titleSizes(W).f1)}
   if(board && board.role && (VIEWER || pairOf())){c.setTransform(dpr, 0, 0, dpr, 0, 0); drawRole(c, titleTop() + th + (th ? 6 : 0))}
 }
@@ -427,6 +433,7 @@ function drawRole(c, y){
   const w2 = n2 ? c.measureText(n2).width : 0, pad = fs * .7, h = fs * 2, gap = n2 ? fs * .6 : 0, w = pad * 2 + w1 + gap + w2;
   const x = W / 2 - w / 2;
   c.fillStyle = board.role === 'c' ? '#ea580c' : '#16a34a'; c.shadowColor = 'rgba(0,0,0,.18)'; c.shadowBlur = 8; c.beginPath(); c.roundRect ? c.roundRect(x, y, w, h, h / 2) : c.rect(x, y, w, h); c.fill(); c.shadowBlur = 0;
+  roleRect = {x, y, w, h};
   c.fillStyle = '#fff'; c.font = '700 ' + fs + 'px ' + FONT; c.fillText(t1, x + pad, y + h / 2);
   if(n2){c.font = '500 ' + fs + 'px ' + FONT; c.globalAlpha = .92; c.fillText(n2, x + pad + w1 + gap, y + h / 2)}
   c.restore();
@@ -1019,6 +1026,7 @@ $('#moreBtn').onclick = () => {
   <div class="row"><span>Toolbar</span>${edgeSeg()}</div>
   ${LIVE_OK ? `<button class="mi" id="mLive">${lv.on ? (lv.conns.size ? 'Presenting on Mac' : 'Present on Mac: on') : 'Present on Mac'}</button>` : ''}
   <button class="mi" id="mTitle">${board.title && (board.title.t || board.title.s) ? 'Edit title' : 'Add title'}</button>
+  <button class="mi" id="mBul">Bullets</button>
   <button class="mi" id="mExp">Export as image (PNG)</button>
   <button class="mi" id="mBak">Back up all boards</button>
   <button class="mi" id="mRes">Restore from backup</button>
@@ -1029,6 +1037,7 @@ $('#moreBtn').onclick = () => {
   pop.querySelectorAll('[data-bg]').forEach(b => b.onclick = () => {board.bg = b.dataset.bg; pop.querySelectorAll('[data-bg]').forEach(x => x.classList.toggle('on', x === b)); $('#snapRow').hidden = board.bg !== 'grid'; changed(); redraw()});
   pop.querySelectorAll('[data-snap]').forEach(b => b.onclick = () => {st.snap = b.dataset.snap === '1'; LS.set('tool', st); pop.querySelectorAll('[data-snap]').forEach(x => x.classList.toggle('on', x === b))});
   $('#mExp').onclick = () => {closePop(); exportPng()};
+  $('#mBul').onclick = () => openBullets();
   $('#mTitle').onclick = () => openTitle();
   if($('#mLive')) $('#mLive').onclick = () => openLive();
   $('#mBak').onclick = () => {closePop(); backup()};
@@ -1239,7 +1248,7 @@ const cloud = {
     return {id, name: md.name, created: md.created, updated: md.updated, thumb: md.thumb || null, ...body};
   },
   async save(b){
-    const str = JSON.stringify({items: b.items, bg: b.bg, view: b.view, title: b.title || null, lay: b.lay || 0, pair: b.pair || null, role: b.role || null}), CH = 200000, n = Math.max(1, Math.ceil(str.length / CH)), ref = this.col().doc(b.id);
+    const str = JSON.stringify({items: b.items, bg: b.bg, view: b.view, title: b.title || null, lay: b.lay || 0, pair: b.pair || null, role: b.role || null, bul: b.bul || null}), CH = 200000, n = Math.max(1, Math.ceil(str.length / CH)), ref = this.col().doc(b.id);
     for(let i = 0; i < n; i++) await ref.collection('parts').doc(String(i)).set({s: str.slice(i * CH, (i + 1) * CH)});
     await ref.set({name: b.name, created: b.created || b.updated, updated: b.updated, thumb: b.thumb || null, n, pair: b.pair || null, role: b.role || null});
     const old = this.n.get(b.id) || 0; for(let i = n; i < old; i++) await ref.collection('parts').doc(String(i)).delete();
@@ -1258,7 +1267,7 @@ const cloud = {
 };
 let syncMsg = 'Saved on this device';
 // Where boards are kept matters on iPad: the Home Screen app and a Safari tab each have their own, separate boards.
-const APPV = 'v37';
+const APPV = 'v38';
 const WHERE = window.claude ? '' : (matchMedia('(display-mode: standalone)').matches || navigator.standalone) ? 'Home Screen app' : 'Safari tab (its boards are separate from the Home Screen app)';
 function setSync(m){syncMsg = m; const el = $('#sync'); if(el) el.textContent = m + (WHERE ? ' \u00b7 ' + metas.size + ' board' + (metas.size === 1 ? '' : 's') + ' \u00b7 ' + WHERE + ' \u00b7 ' + APPV : '')}
 
@@ -1299,7 +1308,7 @@ async function pump(){pumping = true;
 let saveT = 0, dirty = false, edits = 0, viewT = 0;
 function changed(){if(!board) return; dirty = true; edits++; board.updated = Date.now(); clearTimeout(saveT); saveT = setTimeout(saveNow, 900)}
 function viewChanged(){if(!board || board.fresh) return; board.view = {...view}; clearTimeout(viewT); viewT = setTimeout(() => {if(!dirty && board) idb.set('board:' + board.id, snap(false))}, 800)}
-function snap(thumb){return {id: board.id, name: board.name, created: board.created, updated: board.updated, bg: board.bg || 'plain', title: board.title || null, lay: board.lay || 0, pair: board.pair || null, role: board.role || null, view: {x: r1(view.x), y: r1(view.y), z: view.z}, items, thumb: thumb ? makeThumb() : (board.thumb || null)}}
+function snap(thumb){return {id: board.id, name: board.name, created: board.created, updated: board.updated, bg: board.bg || 'plain', title: board.title || null, lay: board.lay || 0, pair: board.pair || null, role: board.role || null, bul: board.bul || null, view: {x: r1(view.x), y: r1(view.y), z: view.z}, items, thumb: thumb ? makeThumb() : (board.thumb || null)}}
 async function saveNow(){if(!dirty || !board) return; dirty = false; board.fresh = false; const b = snap(true); board.thumb = b.thumb; await store.saveBoard(b); if(!$('#shade').hidden) renderBoards()}
 function makeThumb(){
   try{const c = document.createElement('canvas'), tw = 300, th = 200; c.width = tw; c.height = th; const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, tw, th);
@@ -1332,7 +1341,7 @@ async function makePair(cId, sId){
 async function dupSolution(id){
   await flush(); const src = board && board.id === id ? snap(false) : await store.loadBoard(id); if(!src) return;
   if(src.pair && metas.has(src.pair)){toast('That board already has a ' + (src.role === 'c' ? 'solution' : 'challenge') + ' board.'); return}
-  const t = Date.now(), nb = {...JSON.parse(JSON.stringify(src)), id: 'b' + rid(), name: src.name || 'Board', created: t, updated: t, pair: id, role: 's'};
+  const t = Date.now(), nb = {...JSON.parse(JSON.stringify(src)), id: 'b' + rid(), name: src.name || 'Board', created: t, updated: t, pair: id, role: 's', bul: null};
   await store.saveBoard(nb); await editBoard(id, b => {b.pair = nb.id; b.role = 'c'});
   if(!(board && board.id === id)) await openBoard(id); show(nb);
   toast('Solution board made. ⇄ switches between this Challenge and its Solution.', 4500);
@@ -1349,6 +1358,7 @@ function underObjects(n){const k = items.findIndex(i => !isLine(i)); return k < 
 const linesUnder = list => {const L = list.filter(isLine); return L.length && list.slice(0, L.length).every(isLine) ? null : [...L, ...list.filter(i => !isLine(i))]};
 function show(b){
   if(!VIEWER && typeof flowStop === 'function') flowStop(true);
+  if(!VIEWER && typeof typeStop === 'function') typeStop(true);
   if(!b.lay && b.id !== 'viewer'){const f = linesUnder(b.items || []); if(f) b.items = f; b.lay = 1; if(!b.fresh && f) idb.set('board:' + b.id, b)}
   if(editing){editing = null; ta.hidden = true}
   {const f = fitTrimmed(b.items || []); if(f){b.items = f; if(!b.fresh && b.id !== 'viewer') idb.set('board:' + b.id, b)}}
@@ -1537,7 +1547,7 @@ function livePreview(){
 }
 function liveSend(c){
   if(!board) return;
-  const msg = {t: 's', view: {x: view.x, y: view.y, z: view.z}, W, H, bg: board.bg || 'plain', hidden: [...hidden], title: board.title || null, pv: livePreview(), pvs: action && action.previews || null, prez: prez.on ? (prez.target ? '3d' : '2d') : null, board: board.id, flow: flowElapsed(), role: pairOf() ? board.role : null, bname: board.name};
+  const msg = {t: 's', view: {x: view.x, y: view.y, z: view.z}, W, H, bg: board.bg || 'plain', hidden: [...hidden], title: board.title || null, pv: livePreview(), pvs: action && action.previews || null, prez: prez.on ? (prez.target ? '3d' : '2d') : null, board: board.id, flow: flowElapsed(), typ: typeElapsed(), role: pairOf() ? board.role : null, bname: board.name};
   if(editing && editing.label) msg.hidden.push(editing.it.id);
   if(c.items !== items || c.upd !== board.updated || c.board !== board.id){
     const all = msg.pv ? [...items, msg.pv] : items;
@@ -1581,7 +1591,7 @@ function startViewer(){
   const rd = lreader();
   const onData = d => {const m = rd(d); if(!m) return;
     if(m.t === 'img'){if(!shapes.some(x => x.id === m.id) && typeof m.src === 'string' && m.src.startsWith('data:image/')) shapes.push({id: m.id, src: m.src}); return}
-    if(m.t === 's'){host = m; if(m.items) items = m.items; if(m.flow != null){const t0 = performance.now() - m.flow; if(!flowRun || Math.abs(flowRun.t0 - t0) > 400) flowStart(t0)} else if(flowRun) flowStop(true); board.bg = m.bg; board.title = m.title || null; board.role = m.role || null; board.name = m.bname || ''; if(m.prez) openPrez(m.prez); else if(prez.on) closePrez(); hidden = new Set(m.hidden || []); action = m.pv || m.pvs ? {preview: m.pv, previews: m.pvs} : null; fit()}};
+    if(m.t === 's'){host = m; if(m.items) items = m.items; if(m.flow != null){const t0 = performance.now() - m.flow; if(!flowRun || Math.abs(flowRun.t0 - t0) > 400) flowStart(t0)} else if(flowRun) flowStop(true); if(m.typ != null){const t1 = performance.now() - m.typ; if(!typeRun || Math.abs(typeRun.t0 - t1) > 400) typeStart(t1)} else if(typeRun) typeStop(true); if(typeRun && m.items) typeRun.sch = null; board.bg = m.bg; board.title = m.title || null; board.role = m.role || null; board.name = m.bname || ''; if(m.prez) openPrez(m.prez); else if(prez.on) closePrez(); hidden = new Set(m.hidden || []); action = m.pv || m.pvs ? {preview: m.pv, previews: m.pvs} : null; fit()}};
   const retry = (ms = 3000) => {clearTimeout(retryT); retryT = setTimeout(connect, ms)};
   const showPill = () => {pill.hidden = false; pill.classList.remove('fade'); document.body.classList.remove('idle'); clearTimeout(idleT);
     idleT = setTimeout(() => {if(conn && conn.open){pill.classList.add('fade'); document.body.classList.add('idle')}}, 2500)};
@@ -1854,15 +1864,17 @@ function addFlow(kind){
       else txt(CIRC(n), gw.x + gw.w / 2 + off, gb.y + gb.h + fs * .9, {center: 1, c: color(n), b: 1, fst: n})})}
   // the steps, as short numbered lines under the diagram
   {const all = [...srcs, ...dsts, gw, ...out.filter(i => i.t === 't')].map(bbox), f2 = clamp(fs * .9, 14, 48);
-    const x0 = F.side === 'right' ? Math.max(...all.map(b => b.x + b.w)) + fs * 3 : Math.min(...all.map(b => b.x)), y0 = F.side === 'right' ? Math.min(...all.map(b => b.y)) : Math.max(...all.map(b => b.y + b.h)) + fs * 2.4;
+    const x0 = F.side !== 'bottom' ? Math.max(...all.map(b => b.x + b.w)) + fs * 3 : Math.min(...all.map(b => b.x)), y0 = F.side !== 'bottom' ? Math.min(...all.map(b => b.y)) : Math.max(...all.map(b => b.y + b.h)) + fs * 2.4;
     const hd = txt(F.name + ' traffic flow', x0, y0, {fs: f2 * 1.15, b: 1});
     // beside the diagram, long steps wrap so the list stays about as wide as the diagram
-    const maxW = F.side === 'right' ? Math.max(f2 * 14, (Math.max(...all.map(b => b.x + b.w)) - Math.min(...all.map(b => b.x))) * .75) : Infinity;
+    const maxW = F.side !== 'bottom' ? Math.max(f2 * 14, (Math.max(...all.map(b => b.x + b.w)) - Math.min(...all.map(b => b.x))) * .75) : Infinity;
     const wrap = t => {if(maxW === Infinity) return t; const words = t.split(' '), lines = []; let cur = '';
       for(const w of words){const nx = cur ? cur + ' ' + w : w; if(cur && measure(nx, f2, {}).w > maxW){lines.push(cur); cur = '\u2003 ' + w} else cur = nx}
       if(cur) lines.push(cur); return lines.join('\n')};
-    let y = y0 + hd.h + f2 * .4; F.steps.forEach((t, i) => {const it = txt(wrap(CIRC(i + 1) + ' ' + t), x0, y, {fs: f2, c: '#374151', fst: i + 1}); y += it.h + (maxW === Infinity ? 0 : f2 * .35)})}
+    let y = y0 + hd.h + f2 * .4; flowSteps(kind).forEach((t, i) => {const it = txt(wrap(CIRC(i + 1) + ' ' + t), x0, y, {fs: f2, c: '#374151', fst: i + 1}); y += it.h + (maxW === Infinity ? 0 : f2 * .35)})}
   commit([...out.filter(i => i.t === 'l'), ...list, ...out.filter(i => i.t !== 'l')]);
+  {const bs = out.filter(i => i.t === 't').map(bbox), r = Math.max(...bs.map(q => q.x + q.w)), bt = Math.max(...bs.map(q => q.y + q.h));   // keep the steps on screen
+    if(r * view.z + view.x > W - 16 || bt * view.z + view.y > H - 16) fit()}
   flowStart();
 }
 function openFlows(){
@@ -1887,6 +1899,90 @@ function flowStart(t0){flowStop(true); flowRun = {t0: t0 ?? performance.now()}; 
 function flowStop(quiet){if(!flowRun) return; cancelAnimationFrame(flowRun.raf); flowRun = null; flowLabel(); redraw(); if(!quiet && !VIEWER && typeof liveKick === 'function') liveKick()}
 function flowLabel(){const b = $('#flowBtn'); if(!b) return; b.classList.toggle('on', !!flowRun); b.title = flowRun ? 'Show the whole flow now' : 'Traffic flows'}
 $('#flowBtn').onclick = () => {if(flowRun){flowStop(); return} openFlows()};
+/* ---------- Typed Challenge / Solution bullets ----------
+   Tap the CHALLENGE / SOLUTION tag under the title: the heading types itself, then each bullet, letter by letter,
+   with 10 s between bullets. The bullets come from the Bullets config (More > Bullets), saved on each board as board.bul.
+   They are placed right of the drawing when there's room on screen, otherwise under it. Generated items carry tb (order). */
+const TYPE_CH = 45, TYPE_GAP = 10000, TYPE_HEAD_GAP = 900; let typeRun = null, roleRect = null;
+function typeSchedule(list){const ts = list.filter(i => i.tb != null).sort((a, b) => a.tb - b.tb); let t = 0; const m = new Map();
+  ts.forEach((it, k) => {const n = [...it.text].length; m.set(it.id, {s: t, e: t + n * TYPE_CH}); t += n * TYPE_CH + (k === 0 ? TYPE_HEAD_GAP : TYPE_GAP)}); return {m, end: ts.length ? m.get(ts[ts.length - 1].id).e : 0}}
+function typeElapsed(){return typeRun ? performance.now() - typeRun.t0 : null}
+function typeView(list){
+  if(!typeRun || !list.some(i => i.tb != null)) return list;
+  const e = typeElapsed(), S = typeRun.sch || (typeRun.sch = typeSchedule(list)), out = [];
+  for(const it of list){if(it.tb == null){out.push(it); continue} const q = S.m.get(it.id); if(!q || e >= q.e){out.push(it); continue} if(e < q.s) continue;
+    const ch = [...it.text], n = Math.floor((e - q.s) / TYPE_CH); out.push({...it, text: ch.slice(0, n).join('') + '\u258f'})}
+  return out;
+}
+function typeLoop(){if(!typeRun) return; if(!typeRun.sch) typeRun.sch = typeSchedule(items); if(typeElapsed() > typeRun.sch.end + 300){typeStop(); return} needBase = true; tick(); typeRun.raf = requestAnimationFrame(typeLoop)}
+function typeStart(t0){typeStop(true); typeRun = {t0: t0 ?? performance.now()}; typeLoop(); if(!VIEWER && typeof liveKick === 'function') liveKick()}
+function typeStop(quiet){if(!typeRun) return; cancelAnimationFrame(typeRun.raf); typeRun = null; redraw(); if(!quiet && !VIEWER && typeof liveKick === 'function') liveKick()}
+function wrapText(t, fs, st, maxW, indent){const words = t.split(' '), lines = []; let cur = '';
+  for(const w of words){const nx = cur ? cur + ' ' + w : w; if(cur && measure(nx, fs, st).w > maxW){lines.push(cur); cur = indent + w} else cur = nx}
+  if(cur) lines.push(cur); return lines.join('\n')}
+function typeBullets(){
+  if(!board || !board.role) return;
+  const bul = (board.bul || []).map(s => s.trim()).filter(Boolean);
+  if(!bul.length){toast('Add the ' + ROLE[board.role] + ' bullets first.', 2500); openBullets(); return}
+  const rest = items.filter(i => i.tb == null);
+  let a = Infinity, b = Infinity, c = -Infinity, d = -Infinity; for(const it of rest){const q = bbox(it); a = Math.min(a, q.x); b = Math.min(b, q.y); c = Math.max(c, q.x + q.w); d = Math.max(d, q.y + q.h)}
+  const z = view.z, fs = r1(clamp(22 / z, 10, 200)), hfs = r1(fs * 1.35), maxW = fs * 22, color = board.role === 'c' ? '#ea580c' : '#16a34a';
+  const lines = bul.map(t => wrapText('\u2022 ' + t, fs, {fs}, maxW, '\u2003')), head = ROLE[board.role];
+  const hm = measure(head, hfs, {fs: hfs, b: 1}), ms = lines.map(t => measure(t, fs, {fs}));
+  const bw = Math.max(hm.w, ...ms.map(m => m.w)), bh = hm.h + fs * .5 + ms.reduce((t, m) => t + m.h + fs * .45, 0);
+  let x0, y0;
+  if(!isFinite(a)){x0 = (W * .1 - view.x) / z; y0 = (titleTop() + 160 - view.y) / z}
+  else {const gap = fs * 2.5, roomR = W - 24 - ((c + gap) * z + view.x);
+    if(roomR >= bw * z){x0 = c + gap; y0 = b} else {x0 = a; y0 = d + fs * 2}}
+  const out = []; let y = y0;
+  const mk = (text, f, o) => {const m = measure(text, f, {fs: f, b: o.b}), it = {id: rid(), t: 't', text, fs: f, c: o.c, x: r1(x0), y: r1(y), w: r1(m.w), h: r1(m.h), tb: out.length, free: 1}; if(o.b) it.b = 1; out.push(it); return it};
+  y += mk(head, hfs, {b: 1, c: color}).h + fs * .5;
+  lines.forEach(t => {y += mk(t, fs, {c: '#1f2937'}).h + fs * .45});
+  commit([...rest, ...out]);
+  // keep the whole list on screen
+  const sx = x0 * z + view.x, sy = y0 * z + view.y; if(sx < 0 || sy < 0 || (x0 + bw) * z + view.x > W || (y0 + bh) * z + view.y > H - 20) fit();
+  typeStart();
+}
+// tapping the tag (it's drawn on the canvas, so this catches the tap before drawing starts)
+document.addEventListener('pointerdown', e => {
+  if(VIEWER || !roleRect || !stage.contains(e.target) || ptrs.size) return; const r = roleRect;
+  if(e.clientX < r.x - 6 || e.clientX > r.x + r.w + 6 || e.clientY < r.y - 6 || e.clientY > r.y + r.h + 6) return;
+  e.preventDefault(); e.stopImmediatePropagation(); closePop();
+  if(typeRun) typeStop(); else typeBullets();
+}, true);
+
+/* ---------- Bullets config: Challenge / Solution bullets for this pair, and the step text of each traffic flow ---------- */
+function flowSteps(k){const c = LS.get('flowSteps', {})[k] || []; return FLOWS[k].steps.map((d, i) => (c[i] && c[i].trim()) || d)}
+async function openBullets(){
+  const pm = pairOf(); let other = null; if(pm){try{other = await store.loadBoard(pm.id)}catch{}}
+  const mine = board.role || null, cB = mine === 'c' ? board : other, sB = mine === 's' ? board : other;
+  const ta2 = (id, v, ph) => `<textarea id="${id}" class="bta" rows="5" placeholder="${esc(ph)}">${esc((v || []).join('\n'))}</textarea>`;
+  const fk = LS.get('bulFlow', 'gw') in FLOWS ? LS.get('bulFlow', 'gw') : 'gw';
+  const html = `<div class="bulbox"><h3>Bullets</h3>
+    ${mine && pm ? `<label class="bl">Challenge <small>one bullet per line, typed when you tap the CHALLENGE tag</small></label>${ta2('bulC', cB && cB.bul, 'e.g. Shadow AI: no view of which AI apps are used')}
+    <label class="bl">Solution <small>typed when you tap the SOLUTION tag</small></label>${ta2('bulS', sB && sB.bul, 'e.g. NG-SWG with AI Guardrails')}`
+    : `<p class="bn">Pair this board as Challenge / Solution (in Boards) to add Challenge and Solution bullets.</p>`}
+    <label class="bl">Traffic flow steps <small>one step per line, ${STD_MAP.length} lines; an empty line keeps the default</small></label>
+    <div class="seg" id="bulFs">${Object.entries(FLOWS).map(([k, F]) => `<button data-bf="${k}" class="${k === fk ? 'on' : ''}">${esc(F.name)}</button>`).join('')}</div>
+    <textarea id="bulF" class="bta" rows="7" wrap="off"></textarea>
+    <div class="brow"><button class="mi" id="bulDef">Reset this flow to default</button><button class="btn" id="bulSave">Save</button></div></div>`;
+  openPop($('#moreBtn'), html, 'bullets'); if(pop.hidden) return;
+  let cur = fk; const draft = {};
+  const load = k => {cur = k; $('#bulF').value = draft[k] ?? flowSteps(k).join('\n'); pop.querySelectorAll('[data-bf]').forEach(x => x.classList.toggle('on', x.dataset.bf === k))};
+  load(fk);
+  pop.querySelectorAll('[data-bf]').forEach(b => b.onclick = () => {draft[cur] = $('#bulF').value; LS.set('bulFlow', b.dataset.bf); load(b.dataset.bf)});
+  $('#bulDef').onclick = () => {draft[cur] = FLOWS[cur].steps.join('\n'); $('#bulF').value = draft[cur]};
+  $('#bulSave').onclick = async () => {
+    draft[cur] = $('#bulF').value; const fsAll = LS.get('flowSteps', {});
+    for(const [k, v] of Object.entries(draft)){const ls = v.split('\n').map(s => s.trim()), def = FLOWS[k].steps; fsAll[k] = def.map((d, i) => ls[i] && ls[i] !== d ? ls[i] : ''); if(!fsAll[k].some(Boolean)) delete fsAll[k]}
+    LS.set('flowSteps', fsAll);
+    const parse = id => $(id) ? $(id).value.split('\n').map(s => s.trim()).filter(Boolean) : null;
+    const bc = parse('#bulC'), bs = parse('#bulS');
+    if(mine && pm){const cId = mine === 'c' ? board.id : pm.id, sId = mine === 's' ? board.id : pm.id;
+      await editBoard(cId, b => {b.bul = bc}); await editBoard(sId, b => {b.bul = bs})}
+    closePop(); toast('Bullets saved.' + (Object.keys(draft).length ? ' New traffic flows use the new steps.' : ''), 2500);
+  };
+}
 if($('#playBtn')) $('#playBtn').onclick = () => {openPrez(prez.target ? '3d' : '2d'); if(LS.get('prezFs', false)) prezFs(true); prezFsLabel()};
 $('#prez').addEventListener('pointerdown', prezUi); $('#prez').addEventListener('pointermove', prezUi);
 $('#prez').querySelectorAll('[data-pm]').forEach(b => b.onclick = () => openPrez(b.dataset.pm));

@@ -27,7 +27,7 @@ and the button in the bottom-right corner brings it back.
 | ⇄ (B) | Switches between the Challenge and Solution boards of a pair, or to the last board you used |
 | Boards | All boards: open, rename, duplicate, delete, pair |
 | Full screen | Full screen |
-| ••• More | Background, Snap & align, toolbar edge, PNG export, backup and restore, zoom to fit, Present on Mac, clear board |
+| ••• More | Background, Snap & align, toolbar edge, Bullets, PNG export, backup and restore, zoom to fit, Present on Mac, clear board |
 
 Pinch with two fingers to zoom, and drag with two fingers to pan.
 
@@ -78,6 +78,12 @@ A new board starts with the previous board's title.
   - Each pair has its own row in Boards. An orange **CHALLENGE** or green **SOLUTION** tag sits under the board title,
     including on the Mac viewer.
   - **⇄** always switches within the pair. **Unlink pair** undoes the pairing.
+- **Typed Challenge / Solution bullets:**
+  - Add them in **••• More > Bullets**, one bullet per line (Challenge and Solution for the current pair).
+  - Tap the **CHALLENGE** or **SOLUTION** tag under the title. A "Challenge" (or "Solution") heading types itself letter by letter,
+    then each bullet underneath, with 10 seconds between bullets. This also shows on the Mac viewer.
+  - The list goes to the right of the drawing if there's room on screen, otherwise under it.
+  - Tap the tag while it types to show everything at once; tap it again later to retype it (the old list is replaced). Undo removes it.
 
 ## Traffic flows
 
@@ -87,13 +93,16 @@ It then builds the diagram one step at a time:
 - the step number appears on the diagram, then its bullet appears;
 - the next step follows 10 seconds later.
 
+The steps are listed at the top right of the diagram. Change their wording in **••• More > Bullets** (one step per line;
+an empty line keeps the default); new flows use your text.
+
 Tap the button again during the build to show everything at once. Tap it after moving icons to redraw the flow. Undo removes it.
 
 | Flow | Place on the board | Steps |
 |---|---|---|
 | **AI Gateway** | App and/or agent on the left, LLM on the right | Based on [Netskope AI Gateway docs](https://docs.netskope.com/en/ai-gateway-overview) |
 | **Agentic Reverse Proxy** | Agent + MCP server on the left and on the right | Based on the beta description (routed URL, DLP, threat protection, logging) |
-| **NG-SWG** | Netskope Client at the bottom, GenAI App / AI in SaaS at the top, NewEdge in between | Traffic steering → forward proxy → policy → app → response; steps listed to the right of the diagram |
+| **NG-SWG** | Netskope Client at the bottom, GenAI App / AI in SaaS at the top, NewEdge in between | Traffic steering → forward proxy → policy → app → response |
 
 ## Present on a Mac at full width
 
