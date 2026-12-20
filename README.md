@@ -27,7 +27,7 @@ and the button in the bottom-right corner brings it back.
 | ⇄ (B) | Switches between the Challenge and Solution boards of a pair, or to the last board you used |
 | Boards | All boards: open, rename, duplicate, delete, pair |
 | Full screen | Full screen |
-| ••• More | Background, Snap & align, toolbar edge, Bullets, PNG export, backup and restore, zoom to fit, Present on Mac, clear board |
+| ••• More | Background, Snap & align, toolbar edge, Save a version, Bullets, PNG export, backup and restore, zoom to fit, Present on Mac, clear board |
 
 Pinch with two fingers to zoom, and drag with two fingers to pan.
 
@@ -78,6 +78,11 @@ A new board starts with the previous board's title.
   - Each pair has its own row in Boards. An orange **CHALLENGE** or green **SOLUTION** tag sits under the board title,
     including on the Mac viewer.
   - **⇄** always switches within the pair. **Unlink pair** undoes the pairing.
+- **Saved versions:** tap **Save version** in Boards (or ••• More > Save a version) to keep a copy of the board as it is now.
+  Saved copies are listed under **Saved versions** at the bottom of Boards, apart from your boards. **Recall** puts a version back
+  on its board (Undo returns what was there, and that state is also kept as "Before last recall"). If its board was deleted,
+  it opens as a new board. Versions are kept on this device and included in backups.
+- **Session titles:** Edit title has **Session 1 / 2 / 3** buttons that fill in each session's title and subtitle.
 - **Typed Challenge / Solution bullets:**
   - Add them in **••• More > Bullets**, one bullet per line (Challenge and Solution for the current pair).
   - Tap the **CHALLENGE** or **SOLUTION** tag under the title. A "Challenge" (or "Solution") heading types itself letter by letter,

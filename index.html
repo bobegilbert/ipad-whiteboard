@@ -65,9 +65,9 @@ svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.9;stroke
 .sizes button.on{background:var(--acc)}
 .sizes span{background:#fff;border-radius:50%;display:block}
 input[type=range]{width:100%;margin-top:12px;accent-color:var(--acc);height:28px}
-.grid{display:grid;grid-template-columns:repeat(6,52px);gap:6px 4px}
+.grid{display:grid;grid-template-columns:repeat(6,80px);gap:10px 6px}
 .cell{display:flex;flex-direction:column;align-items:center;gap:3px}
-.cap{font-size:9px;line-height:1.15;color:#c9ced6;width:52px;text-align:center;white-space:normal;overflow-wrap:normal;word-break:normal;hyphens:none;overflow:hidden;min-height:10px}
+.cap{font-size:11px;line-height:1.2;color:#c9ced6;width:80px;text-align:center;white-space:normal;overflow-wrap:normal;word-break:normal;hyphens:none;overflow:hidden;min-height:10px}
 .led{display:flex;gap:8px;align-items:center;margin-top:12px;padding-top:12px;border-top:1px solid var(--line)}
 .led input{flex:1;font:inherit;font-size:16px;padding:8px 10px;border-radius:9px;border:1px solid var(--line);background:var(--dock2);color:var(--ink);min-width:0;-webkit-user-select:text;user-select:text}
 .led .link{color:var(--danger)}
@@ -78,8 +78,8 @@ input[type=range]{width:100%;margin-top:12px;accent-color:var(--acc);height:28px
 .secname{display:block;width:100%;font:inherit;font-size:16px;font-weight:600;padding:6px 8px;margin:0 0 6px;border-radius:8px;border:1px solid var(--line);background:var(--dock2);color:var(--ink);-webkit-user-select:text;user-select:text}
 #sMove button{padding:8px;font-size:13px;max-width:110px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .hint2{font-size:13px;color:var(--mute);margin:-4px 0 10px}
-.tile{width:44px;height:44px;border-radius:9px;border:0;background:#fff;display:grid;place-items:center;padding:5px;position:relative}
-.tile img{-webkit-user-drag:none;pointer-events:none;position:absolute;inset:5px;width:calc(100% - 10px);height:calc(100% - 10px);object-fit:contain}
+.tile{width:72px;height:72px;border-radius:12px;border:0;background:#fff;display:grid;place-items:center;padding:5px;position:relative}
+.tile img{-webkit-user-drag:none;pointer-events:none;position:absolute;inset:6px;width:calc(100% - 12px);height:calc(100% - 12px);object-fit:contain}
 .tile.on{box-shadow:0 0 0 2px var(--acc)}
 .tile.add{background:var(--dock2);color:var(--ink)}
 .tile .x{position:absolute;top:-5px;right:-5px;width:18px;height:18px;border-radius:50%;background:var(--danger);color:#fff;display:grid;place-items:center;font-size:13px;line-height:1}
@@ -174,6 +174,9 @@ body.viewer #stage{pointer-events:none}
 .bulbox .bta{width:100%;box-sizing:border-box;background:var(--dock2);color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:8px 10px;font:15px/1.4 -apple-system,system-ui,sans-serif;resize:vertical}
 .bulbox .seg{margin-bottom:6px}.bulbox .bn{font-size:13px;color:var(--mute);margin:8px 2px}
 .bulbox .brow{display:flex;gap:8px;align-items:center;justify-content:space-between;margin-top:10px}.bulbox .brow .mi{width:auto}
+.vh{grid-column:1/-1;margin:14px 0 0}.vh h3{margin:0 0 4px;font-size:16px}.vh p{margin:0;color:#6b7280;font-size:14px}
+.card.ver .meta{padding-bottom:6px}
+.tpre{margin:0 0 6px}.tpre button{font-size:13px}
 #upd{position:fixed;z-index:71;left:50%;bottom:calc(18px + env(safe-area-inset-bottom));transform:translateX(-50%);background:#2f6bff;color:#fff;border:0;border-radius:999px;padding:12px 20px;font:600 15px -apple-system,system-ui,sans-serif;box-shadow:0 8px 24px rgba(0,0,0,.3)}
 #upd[hidden]{display:none}
 #toast{position:fixed;z-index:70;left:50%;top:calc(16px + env(safe-area-inset-top));transform:translate(-50%,-140%);opacity:0;visibility:hidden;background:#14171c;color:#fff;padding:10px 16px;border-radius:12px;font-size:14px;max-width:min(520px,calc(100vw - 32px));text-align:center;transition:transform .25s;pointer-events:none}
@@ -228,7 +231,7 @@ body.viewer #pbar{display:none}
 <textarea id="ta" hidden spellcheck="false" autocapitalize="sentences" aria-label="Text"></textarea>
 <div id="selbar" hidden><span id="selN"></span><button id="selLabel">Label</button><button id="selSnap" title="Snap this to the grid and line it up with its neighbors, or leave it exactly where you put it">Don’t snap</button><button id="selDup">Duplicate</button><button id="selFront">Bring to front</button><button id="selDel">Delete</button></div>
 <div id="shade" hidden><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="bt">
-  <header><h2 id="bt">Boards</h2><button class="btn ghost" id="autoPair" hidden>Pair by name</button><button class="btn" id="newBoard">New board</button><button class="btn ghost" id="closeBoards">Done</button></header>
+  <header><h2 id="bt">Boards</h2><button class="btn ghost" id="autoPair" hidden>Pair by name</button><button class="btn ghost" id="saveVer">Save version</button><button class="btn" id="newBoard">New board</button><button class="btn ghost" id="closeBoards">Done</button></header>
   <div class="sync" id="sync">Saved on this device</div>
   <div id="pairHint" hidden></div>
   <div class="cards" id="cards"></div>
@@ -807,6 +810,7 @@ function openTitle(){
   const T = board.title || {t: '', s: ''};
   pop.innerHTML = `<h3>Board title</h3><input class="tin" id="tT" maxlength="120" placeholder="Title" value="${esc(T.t || '')}" aria-label="Title">
     <input class="tin" id="tS" maxlength="160" placeholder="Subtitle (optional)" value="${esc(T.s || '')}" aria-label="Subtitle">
+    <div class="tsty tpre">${SESSIONS.map((S, i) => `<button data-sess="${i}" title="${esc(S.t)}">Session ${i + 1}</button>`).join('')}</div>
     <p class="hint2" style="margin:2px 0 8px;max-width:300px">Stays at the top of this board. The eraser and Clear board leave it alone.</p>
     <div class="tsty"><button id="tDone">Done</button><button id="tRm">Remove title</button></div>`;
   pop.hidden = false; popFor = 'title'; placePop($('#moreBtn'));
@@ -815,6 +819,7 @@ function openTitle(){
   $('#tT').onkeydown = e => {if(e.key === 'Enter'){e.preventDefault(); $('#tS').focus()}};
   $('#tS').onkeydown = e => {if(e.key === 'Enter'){e.preventDefault(); closePop()}};
   $('#tDone').onclick = () => closePop();
+  pop.querySelectorAll('[data-sess]').forEach(b => b.onclick = () => {const S = SESSIONS[+b.dataset.sess]; $('#tT').value = S.t; $('#tS').value = S.s; upd()});
   $('#tRm').onclick = () => {setTitle(null); closePop()};
   if(!T.t) setTimeout(() => $('#tT').focus(), 50);
 }
@@ -934,7 +939,7 @@ function saveSecNames(){
 }
 function fitCap(el){
   // largest size (9px down to 5px) where the label breaks only between words and fits in two lines
-  for(let fs = 9; fs >= 5; fs -= .5){el.style.fontSize = fs + 'px'; if(el.scrollWidth <= el.clientWidth + .5 && el.scrollHeight <= fs * 1.15 * 2 + 1) return}
+  for(let fs = 12; fs >= 7; fs -= .5){el.style.fontSize = fs + 'px'; if(el.scrollWidth <= el.clientWidth + .5 && el.scrollHeight <= fs * 1.2 * 2 + 1) return}
 }
 function fitCaps(){pop.querySelectorAll('.cap').forEach(fitCap)}
 function saveLbl(){
@@ -1026,6 +1031,7 @@ $('#moreBtn').onclick = () => {
   <div class="row"><span>Toolbar</span>${edgeSeg()}</div>
   ${LIVE_OK ? `<button class="mi" id="mLive">${lv.on ? (lv.conns.size ? 'Presenting on Mac' : 'Present on Mac: on') : 'Present on Mac'}</button>` : ''}
   <button class="mi" id="mTitle">${board.title && (board.title.t || board.title.s) ? 'Edit title' : 'Add title'}</button>
+  <button class="mi" id="mVer">Save a version</button>
   <button class="mi" id="mBul">Bullets</button>
   <button class="mi" id="mExp">Export as image (PNG)</button>
   <button class="mi" id="mBak">Back up all boards</button>
@@ -1038,6 +1044,7 @@ $('#moreBtn').onclick = () => {
   pop.querySelectorAll('[data-snap]').forEach(b => b.onclick = () => {st.snap = b.dataset.snap === '1'; LS.set('tool', st); pop.querySelectorAll('[data-snap]').forEach(x => x.classList.toggle('on', x === b))});
   $('#mExp').onclick = () => {closePop(); exportPng()};
   $('#mBul').onclick = () => openBullets();
+  $('#mVer').onclick = () => openSaveVersion($('#moreBtn'));
   $('#mTitle').onclick = () => openTitle();
   if($('#mLive')) $('#mLive').onclick = () => openLive();
   $('#mBak').onclick = () => {closePop(); backup()};
@@ -1096,7 +1103,7 @@ async function backup(){
   const shp = [];
   for(const x of shapes){const src = await srcToData(x.src); if(src) shp.push({id: x.id, name: x.name, label: x.label || '', sec: secOf(x), w: x.w, h: x.h, src, trim: x.trim || null, hidden: !!x.hidden, created: x.created, updated: x.updated})}
   const d = new Date(), stamp = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
-  const blob = new Blob([JSON.stringify({app: 'whiteboard', v: 1, saved: Date.now(), boards, shapes: shp, sections: secNames})], {type: 'application/json'});
+  const blob = new Blob([JSON.stringify({app: 'whiteboard', v: 1, saved: Date.now(), boards, shapes: shp, sections: secNames, versions: verList})], {type: 'application/json'});
   const r = await saveFile('whiteboard-backup-' + stamp + '.json', blob, 'application/json');
   if(r === 'saved' || r === 'shared') toast(boards.length + (boards.length === 1 ? ' board' : ' boards') + ' and ' + shp.length + (shp.length === 1 ? ' shape' : ' shapes') + ' backed up.');
   else if(r === 'none') toast('Saving files isn\u2019t available in this view.');
@@ -1123,6 +1130,7 @@ async function mergeData(data, seen){
   }
   shapes.sort((a, b) => a.created - b.created);
   if(data.sections && Array.isArray(data.sections.names) && (seen ? !secNames.updated : (+data.sections.updated || 0) > secNames.updated)){secNames = {names: data.sections.names.slice(0, SECS).map(x => String(x).slice(0, 40)), updated: +data.sections.updated}; while(secNames.names.length < SECS) secNames.names.push('Section ' + (secNames.names.length + 1)); await store.putSections()}
+  if(!seen && Array.isArray(data.versions)){for(const v of data.versions){if(v && typeof v.vid === 'string' && v.snap && Array.isArray(v.snap.items) && !verList.some(x => x.vid === v.vid)) await idb.set('ver:' + v.vid, v)} await loadVersions()}
   for(const b of (Array.isArray(data.boards) ? data.boards : [])){
     if(!b || typeof b.id !== 'string' || !/^b[\w-]+$/.test(b.id) || !Array.isArray(b.items)) continue;
     if(seen){if(metas.has(b.id) || seen.has(b.id)){seen.add(b.id); continue} seen.add(b.id)}
@@ -1267,7 +1275,7 @@ const cloud = {
 };
 let syncMsg = 'Saved on this device';
 // Where boards are kept matters on iPad: the Home Screen app and a Safari tab each have their own, separate boards.
-const APPV = 'v38';
+const APPV = 'v39';
 const WHERE = window.claude ? '' : (matchMedia('(display-mode: standalone)').matches || navigator.standalone) ? 'Home Screen app' : 'Safari tab (its boards are separate from the Home Screen app)';
 function setSync(m){syncMsg = m; const el = $('#sync'); if(el) el.textContent = m + (WHERE ? ' \u00b7 ' + metas.size + ' board' + (metas.size === 1 ? '' : 's') + ' \u00b7 ' + WHERE + ' \u00b7 ' + APPV : '')}
 
@@ -1403,7 +1411,9 @@ function renderBoards(){
   const parts = []; for(let i = 0; i < all.length; i++){const m = all[i], n = all[i + 1];
     if(m.role === 'c' && n && n.id === m.pair && n.pair === m.id){parts.push(`<div class="pgrp"><div class="pgh">Challenge \u21c4 Solution</div><div class="pgc">${cardH(m)}${cardH(n)}</div></div>`); i++}
     else parts.push(cardH(m))}
-  $('#cards').innerHTML = parts.length ? parts.join('') : '<p style="padding:0 0 10px;color:#6b7280">No boards yet.</p>';
+  $('#cards').innerHTML = (parts.length ? parts.join('') : '<p style="padding:0 0 10px;color:#6b7280">No boards yet.</p>') + versionsHtml();
+  {const vr = $('#vrn'); if(vr){vr.focus(); vr.select(); const done = async ok => {if(verRen == null) return; const id = verRen; verRen = null; const v = verList.find(x => x.vid === id), n = vr.value.trim(); if(ok && v && n){v.name = n; await idb.set('ver:' + v.vid, v)} renderBoards()};
+    vr.onkeydown = e => {if(e.key === 'Enter') done(true); if(e.key === 'Escape') done(false)}; vr.onblur = () => done(true)}}
   const rn = $('#rn'); if(rn){rn.focus(); rn.select();
     const done = async ok => {if(renaming == null) return; const id = renaming; renaming = null; const v = rn.value.trim(); if(ok && v) await renameBoard(id, v); renderBoards()};
     rn.onkeydown = e => {if(e.key === 'Enter') done(true); if(e.key === 'Escape') done(false)}; rn.onblur = () => done(true)}
@@ -1999,6 +2009,69 @@ document.addEventListener('fullscreenchange', prezFsLabel); document.addEventLis
 $('#pImg').onclick = () => prezImage(); $('#pSw').onclick = () => switchBoard();
 $('#swBtn').onclick = () => switchBoard(); $('#pGif').onclick = () => prezGif(); $('#pX').onclick = () => closePrez();
 
+/* ---------- Saved versions: a frozen copy of a board, kept apart from the boards themselves ----------
+   Stored on this device as ver:<id> (and in backups). Recalling one puts it back on its own board (Undo returns what was there,
+   and that state is also kept as the board's "Before last recall" version); if its board is gone, it opens as a new board. */
+let verList = [], verArm = null, verRen = null;
+async function loadVersions(){verList = (await idb.all('ver:')).filter(v => v && v.vid && v.snap).sort((a, b) => b.saved - a.saved)}
+const verDefault = () => ((board.title && board.title.t) || board.name || 'Board') + ' \u00b7 ' + new Date().toLocaleString(undefined, {month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit'});
+async function saveVersion(name, auto){
+  await flush(); const s = JSON.parse(JSON.stringify(snap(true))); delete s.view;
+  const v = {vid: auto ? 'auto-' + board.id : 'v' + rid(), of: board.id, ofName: board.name, name: name || verDefault(), saved: Date.now(), auto: !!auto, snap: s};
+  await idb.set('ver:' + v.vid, v); await loadVersions(); return v;
+}
+function openSaveVersion(anchor){
+  pop.innerHTML = `<h3>Save a version</h3><input class="tin" id="vName" maxlength="100" value="${esc(verDefault())}" aria-label="Version name">
+    <p class="hint2" style="margin:2px 0 8px;max-width:320px">Keeps a copy of this board as it is now. Find it any time under Saved versions in Boards.</p>
+    <div class="tsty"><button id="vSave">Save</button><button id="vCancel">Cancel</button></div>`;
+  pop.hidden = false; popFor = 'version'; placePop(anchor || $('#moreBtn'));
+  const go = async () => {const n = $('#vName').value.trim(); closePop(); await saveVersion(n); toast('Version saved. It\u2019s under Saved versions in Boards.', 3000); if(!$('#shade').hidden) renderBoards()};
+  $('#vSave').onclick = go; $('#vCancel').onclick = () => closePop(); $('#vName').onkeydown = e => {if(e.key === 'Enter'){e.preventDefault(); go()}};
+  setTimeout(() => {const i = $('#vName'); if(i){i.focus(); i.select()}}, 50);
+}
+async function recallVersion(vid){
+  const v = verList.find(x => x.vid === vid); if(!v) return; const s = JSON.parse(JSON.stringify(v.snap));
+  if(v.of && metas.has(v.of)){
+    if(!board || board.id !== v.of) await openBoard(v.of); if(!board || board.id !== v.of) return;
+    if(!v.auto) await saveVersion('Before last recall', true);
+    board.title = s.title || null; board.bg = s.bg || board.bg; board.bul = s.bul || null; commit(s.items || []); fit();
+    closeBoards(); toast('Recalled \u201c' + v.name + '\u201d. Undo brings back what was there.', 4000);
+  } else {
+    const t = Date.now(); show({...s, id: 'b' + rid(), name: v.name, created: t, updated: t, pair: null, role: null}); dirty = true; await saveNow(); fit();
+    closeBoards(); toast('Its board was deleted, so it opened as a new board.', 3500);
+  }
+}
+function versionsHtml(){
+  if(!verList.length) return `<div class="vh"><h3>Saved versions</h3><p>None yet. Use \u2022\u2022\u2022 More &gt; Save a version, or Save version above, to keep a copy of the board you\u2019re on.</p></div>`;
+  return `<div class="vh"><h3>Saved versions</h3></div>` + verList.map(v => `<div class="card ver" data-vid="${esc(v.vid)}">
+    <button class="th" data-vopen aria-label="Recall ${esc(v.name)}" style="${v.snap.thumb && /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(v.snap.thumb) ? `background-image:url(${v.snap.thumb})` : ''}"></button>
+    <div class="meta">${verRen === v.vid ? `<input id="vrn" value="${esc(v.name)}" aria-label="Version name" maxlength="100">` :
+      `<div class="nm"><b>${esc(v.name)}</b><small>${esc(new Date(v.saved).toLocaleString(undefined, {month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit'}))} \u00b7 from ${esc((metas.get(v.of) || {}).name || v.ofName || 'a deleted board')}</small></div>
+      <button class="ib txt" data-vopen>Recall</button><button class="ib" data-vren aria-label="Rename" title="Rename">${IC_EDIT}</button><button class="ib del ${verArm === v.vid ? 'arm' : ''}" data-vdel aria-label="Delete version" title="Delete version">${verArm === v.vid ? 'Delete?' : IC_DEL}</button>`}</div></div>`).join('');
+}
+$('#cards').addEventListener('click', async e => {
+  const card = e.target.closest('.card.ver'); if(!card) return; e.stopImmediatePropagation(); const vid = card.dataset.vid;
+  if(e.target.closest('[data-vopen]')){verArm = null; await recallVersion(vid); return}
+  if(e.target.closest('[data-vren]')){verArm = null; verRen = vid; renderBoards(); return}
+  if(e.target.closest('[data-vdel]')){if(verArm !== vid){verArm = vid; renderBoards(); return} verArm = null; await idb.del('ver:' + vid); await loadVersions(); renderBoards(); toast('Version deleted.')}
+}, true);
+$('#saveVer').onclick = () => openSaveVersion($('#saveVer'));
+
+/* ---------- Session titles (Bob's three talks); applied once to boards that look like each session ---------- */
+const SESSIONS = [
+  {t: 'One Prompt, Five Risks Closed', s: 'User accessing GenAI apps', re: /one prompt|five risks closed|session\s*1\b|^\s*1\s*[-_.:\s]/},
+  {t: 'One Agent, Five Places Where Risk Gets In', s: 'Agents and MCP Servers', re: /coding agent|one agent|every tool call|session\s*2\b|^\s*2\s*[-_.:\s]/},
+  {t: 'One Chatbot, Five Places Where Risk Gets In', s: 'A bank\u2019s customer service chatbot on Amazon Bedrock inside its own VPC.', re: /bank|chatbot|one gateway|session\s*3\b|^\s*3\s*[-_.:\s]/}];
+async function applySessionTitles(){
+  if(LS.get('sessTitles39', false)) return; const hits = new Map();
+  for(const m of metas.values()){const b = await idb.get('board:' + m.id); if(!b) continue;
+    const key = ((b.name || '') + '\n' + ((b.title && b.title.t) || '') + '\n' + ((b.title && b.title.s) || '')).toLowerCase();
+    const k = SESSIONS.findIndex(S => key.split('\n').some(part => S.re.test(part))); if(k < 0) continue;
+    hits.set(b.id, k); if(b.pair && metas.has(b.pair) && !hits.has(b.pair)) hits.set(b.pair, k)}
+  for(const [id, k] of hits){const S = SESSIONS[k]; await editBoard(id, b => {b.title = {t: S.t, s: S.s}; b.updated = Date.now()})}
+  LS.set('sessTitles39', true); if(hits.size) console.info('session titles set on', hits.size, 'boards');
+}
+
 /* ---------- boot ---------- */
 // Bring back any board whose list entry went missing: from its stored copy, or from the spare copy in localStorage.
 async function recoverBoards(){let n = 0;
@@ -2018,6 +2091,7 @@ async function boot(){
   if(!ok) setSync('This browser can\u2019t save boards on this device');
   for(const m of await idb.all('meta:')) metas.set(m.id, m);
   await recoverBoards();
+  try{await loadVersions(); await applySessionTitles()}catch(e){console.warn(e)}
   {const sn = await idb.get('settings:sections'); if(sn && Array.isArray(sn.names) && sn.names.length === SECS) secNames = sn}
   shapes = (await idb.all('shape:')).map(x => (x.created ||= x.updated, x)).sort((a, b) => a.created - b.created);
   updUI();
