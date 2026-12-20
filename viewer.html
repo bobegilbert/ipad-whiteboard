@@ -1277,7 +1277,7 @@ const cloud = {
 };
 let syncMsg = 'Saved on this device';
 // Where boards are kept matters on iPad: the Home Screen app and a Safari tab each have their own, separate boards.
-const APPV = 'v54';
+const APPV = 'v55';
 const WHERE = window.claude ? '' : (matchMedia('(display-mode: standalone)').matches || navigator.standalone) ? 'Home Screen app' : 'Safari tab (its boards are separate from the Home Screen app)';
 function setSync(m){syncMsg = m; const el = $('#sync'); if(el) el.textContent = m + (WHERE ? ' \u00b7 ' + metas.size + ' board' + (metas.size === 1 ? '' : 's') + ' \u00b7 ' + WHERE + ' \u00b7 ' + APPV : '')}
 
@@ -1959,7 +1959,9 @@ function typeBullets(){
   const ic = rest.filter(i => i.t === 'i'), L = i => lblOf(i).toLowerCase(), ctr = i => ({x: i.x + i.w / 2, y: i.y + i.h / 2});
   let call = null;
   // the traffic each scenario's Solution acts on: Scenario 1 user to GenAI app, Scenario 2 agent to MCP server
-  const CALL = {0: [i => /\buser|client/.test(L(i)), i => /gen\s*ai/.test(L(i))], 1: [i => /agent/.test(L(i)) && !/broker|proxy|agentic/.test(L(i)), i => /\bmcp\b/.test(L(i))]}, sk = sessOf(board);
+  const CALL = {0: [i => /\buser|client/.test(L(i)), i => /gen\s*ai/.test(L(i))], 1: [i => /agent/.test(L(i)) && !/broker|proxy|agentic/.test(L(i)), i => /\bmcp\b/.test(L(i))],
+    // Scenario 3: the chatbot's calls through the AI Gateway to the model (or straight from the app to the model if there's no gateway)
+    2: [i => /ai\s*gateway/.test(L(i)) || (!ic.some(j => /ai\s*gateway/.test(L(j))) && /app|chatbot|bot\b|agent/.test(L(i))), i => /\bllms?\b|model|bedrock/.test(L(i))]}, sk = sessOf(board);
   if(board.role === 's' && CALL[sk]){const us = ic.filter(CALL[sk][0]), ga = ic.filter(CALL[sk][1]);
     let best = null; for(const u of us) for(const g of ga){const p = ctr(u), q = ctr(g), dd = Math.hypot(p.x - q.x, p.y - q.y); if(!best || dd < best.d) best = {d: dd, x: (p.x + q.x) / 2, y: (p.y + q.y) / 2}}
     call = best || {right: 1}}
@@ -2145,10 +2147,10 @@ const SESSIONS = [
     sol: ['Discover:', 'AI Command Center', 'Govern:', 'AISecOps Risk Agent', 'Real-time Granular Controls', 'Protect:', 'DLP', 'Threat Protection', 'AI Guardrails']},
   {t: 'Securing AI Agents, Endpoint to Cloud', s: 'One coding agent, its MCP servers and its tool calls', old: 'One Agent, Five Places Where Risk Gets In', re: /securing ai agents|coding agent|one agent|every tool call|session\s*2\b|^\s*2\s*[-_.:\s]/,
     risks: ['Unknown agents and MCP servers', 'Unsanctioned MCP servers', 'Unrestricted actions', 'Data leaving through tools', 'Hijacked agents'],
-    sol: ['Discover:', 'AI Command Center', 'Govern:', 'AISecOps Risk Agent', 'Protect:', 'Agentic Broker', 'Agent Access Control', 'DLP', 'AI Guardrails']},
+    sol: ['Discover:', 'AI Command Center', 'Govern:', 'AISecOps Risk Agent', 'Protect:', 'Agentic Broker', 'Agent Action Control', 'DLP', 'AI Guardrails']},
   {t: 'Securing Self-Hosted AI in a Hyperscaler', s: 'One customer chatbot running on Amazon Bedrock inside its own AWS account', old: 'One Chatbot, Five Places Where Risk Gets In', re: /self-hosted|hyperscaler|bank|chatbot|one gateway|session\s*3\b|^\s*3\s*[-_.:\s]/,
     risks: ['No visibility into calls', 'Tested once, if at all', 'Unpredictable cost', 'Sensitive data to the model', 'Unsafe output'],
-    sol: ['AI Gateway', 'Visibility into user, app, model, tokens', 'AI Red Teaming', 'DLP for East-West traffic', 'AI Guardrails']}];
+    sol: ['Discover:', 'AI Gateway', 'Call logging', 'Govern:', 'Access and Token Caps', 'Protect:', 'DLP', 'AI Guardrails']}];
 function sessOf(b){if(!b) return -1; const parts = [(b.title && b.title.t) || '', (b.title && b.title.s) || '', b.name || ''].map(x => x.toLowerCase());
   const exact = SESSIONS.findIndex(S => b.title && (b.title.t === S.t || b.title.t === S.old)); if(exact >= 0) return exact;
   return SESSIONS.findIndex(S => parts.some(x => x && S.re.test(x)))}
@@ -2158,6 +2160,10 @@ async function applySession1Title(){
   if(LS.get('sessTitle43', false)) return;
   for(const m of metas.values()){const b = await idb.get('board:' + m.id); const S = b && b.title && SESSIONS.find(S => S.old && b.title.t === S.old); if(S) await editBoard(b.id, x => {x.title = {t: S.t, s: S.s}; x.updated = Date.now()})}
   LS.set('sessTitle43', true)}
+// v55: the Scenario 2 bullet is always "Agent Action Control"; fix it in bullets saved on boards
+async function fixActionControl(){if(LS.get('aac55', false)) return;
+  for(const m of metas.values()){const b = await idb.get('board:' + m.id); if(b && Array.isArray(b.bul) && b.bul.some(x => /agent access control/i.test(x))) await editBoard(b.id, x => {x.bul = x.bul.map(t => t.replace(/agent access control/ig, 'Agent Action Control'))})}
+  LS.set('aac55', true)}
 async function applySessionTitles(){
   if(LS.get('sessTitles39', false)) return; const hits = new Map();
   for(const m of metas.values()){const b = await idb.get('board:' + m.id); if(!b) continue;
@@ -2188,7 +2194,7 @@ async function boot(){
   for(const m of await idb.all('meta:')) metas.set(m.id, m);
   await recoverBoards();
   for(const m of metas.values()) if(!('title' in m)){const b = await idb.get('board:' + m.id); m.title = (b && b.title) || null}   // older list entries don't carry the title
-  try{await loadVersions(); await loadDefaults(); await applySessionTitles(); await applySession1Title()}catch(e){console.warn(e)}
+  try{await loadVersions(); await loadDefaults(); await applySessionTitles(); await applySession1Title(); await fixActionControl()}catch(e){console.warn(e)}
   {const sn = await idb.get('settings:sections'); if(sn && Array.isArray(sn.names) && sn.names.length === SECS) secNames = sn}
   if(!LS.get('secSess40', false)){secNames = {names: ['Session 1', 'Session 2', 'Session 3'], updated: Date.now()}; await store.putSections(); LS.set('secSess40', true)}   // Bob renamed the shape sections to the three sessions
   shapes = (await idb.all('shape:')).map(x => (x.created ||= x.updated, x)).sort((a, b) => a.created - b.created);
