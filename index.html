@@ -1277,7 +1277,7 @@ const cloud = {
 };
 let syncMsg = 'Saved on this device';
 // Where boards are kept matters on iPad: the Home Screen app and a Safari tab each have their own, separate boards.
-const APPV = 'v49';
+const APPV = 'v50';
 const WHERE = window.claude ? '' : (matchMedia('(display-mode: standalone)').matches || navigator.standalone) ? 'Home Screen app' : 'Safari tab (its boards are separate from the Home Screen app)';
 function setSync(m){syncMsg = m; const el = $('#sync'); if(el) el.textContent = m + (WHERE ? ' \u00b7 ' + metas.size + ' board' + (metas.size === 1 ? '' : 's') + ' \u00b7 ' + WHERE + ' \u00b7 ' + APPV : '')}
 
@@ -1413,7 +1413,7 @@ function renderBoards(){
     ${m.role && m.pair && metas.has(m.pair) ? `<span class="role r${m.role}">${ROLE[m.role]}</span>` : ''}<button class="th" data-open aria-label="Open ${esc(m.name)}" style="${m.thumb && /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(m.thumb) ? `background-image:url(${m.thumb})` : ''}"></button>
     <div class="meta">${renaming === m.id ? `<input id="rn" value="${esc(m.name)}" aria-label="Board name" maxlength="80">` :
       `<div class="nm"><b>${esc(m.name)}</b><small>${m.fresh ? 'Not saved yet' : esc(new Date(m.updated).toLocaleString(undefined, {month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit'}))}</small></div>
-      <button class="ib" data-ren aria-label="Rename" title="Rename">${IC_EDIT}</button>${m.fresh ? '' : `<button class="ib" data-dup aria-label="Duplicate" title="Duplicate">${IC_DUP}</button>`}${m.fresh ? '' : `<button class="ib del ${arming === m.id ? 'arm' : ''}" data-del aria-label="Delete" title="Delete">${arming === m.id ? 'Delete?' : IC_DEL}</button>`}`}</div>${m.fresh ? '' : `<div class="prow">${m.pair && metas.has(m.pair) ? `<button class="ib txt" data-unpair title="Unlink this Risks / Solution pair">Unlink pair</button>` : `<button class="ib txt ${pairing === m.id ? 'arm' : ''}" data-pair title="Pair as Risks / Solution">${pairing === m.id ? 'Cancel pairing' : 'Pair as Risks / Solution'}</button>`}<button class="ib txt" data-mkdef title="Store this board as it is now as its default">Make default</button>${defIds.has(m.id) ? `<button class="ib txt ${defArm === m.id ? 'arm' : ''}" data-rsdef title="Put this board back to its default">${defArm === m.id ? 'Reset?' : 'Reset to default'}</button>` : ''}</div>`}</div>`;
+      <button class="ib" data-ren aria-label="Rename" title="Rename">${IC_EDIT}</button>${m.fresh ? '' : (m.role === 'c' && m.pair && metas.has(m.pair) ? `<button class="ib" data-dupm aria-label="Duplicate or copy to Solution" title="Duplicate, or copy to its Solution board">${IC_DUP}</button>` : `<button class="ib" data-dup aria-label="Duplicate" title="Duplicate">${IC_DUP}</button>`)}${m.fresh ? '' : `<button class="ib del ${arming === m.id ? 'arm' : ''}" data-del aria-label="Delete" title="Delete">${arming === m.id ? 'Delete?' : IC_DEL}</button>`}`}</div>${m.fresh ? '' : `<div class="prow">${dupMenu === m.id ? `<button class="ib txt ${cpArm === m.id ? 'arm' : ''}" data-cpsol title="Replace its Solution board's drawing with a copy of this one">${cpArm === m.id ? 'Replace the Solution board?' : 'Copy to Solution'}</button><button class="ib txt" data-dup>Duplicate as new board</button><button class="ib txt" data-dupm>Cancel</button>` : ''}${dupMenu === m.id ? '' : m.pair && metas.has(m.pair) ? `<button class="ib txt" data-unpair title="Unlink this Risks / Solution pair">Unlink pair</button>` : `<button class="ib txt ${pairing === m.id ? 'arm' : ''}" data-pair title="Pair as Risks / Solution">${pairing === m.id ? 'Cancel pairing' : 'Pair as Risks / Solution'}</button>`}${dupMenu === m.id ? '' : `<button class="ib txt" data-mkdef title="Store this board as it is now as its default">Make default</button>${defIds.has(m.id) ? `<button class="ib txt ${defArm === m.id ? 'arm' : ''}" data-rsdef title="Put this board back to its default">${defArm === m.id ? 'Reset?' : 'Reset to default'}</button>` : ''}`}</div>`}</div>`;
   // a Challenge and its Solution sit together on their own row
   const parts = []; let scn = 0; for(let i = 0; i < all.length; i++){const m = all[i], n = all[i + 1];
     if(m.role === 'c' && n && n.id === m.pair && n.pair === m.id){parts.push(`<div class="pgrp"><div class="pgh">${scnHead(m, n, ++scn)}</div><div class="pgc">${cardH(m)}${cardH(n)}</div></div>`); i++}
@@ -1426,7 +1426,7 @@ function renderBoards(){
     rn.onkeydown = e => {if(e.key === 'Enter') done(true); if(e.key === 'Escape') done(false)}; rn.onblur = () => done(true)}
 }
 $('#cards').addEventListener('click', async e => {
-  const card = e.target.closest('.card'); if(!card) return; const id = card.dataset.id;
+  const card = e.target.closest('.card'); if(!card) return; const id = card.dataset.id; if(e.target.closest('[data-dup]')){dupMenu = null; cpArm = null}
   if(pairing && !e.target.closest('[data-pair]')){if(id === pairing) return; const c = pairing; pairing = null; await makePair(c, id); renderBoards(); toast('Paired. ⇄ now switches between these Risks and their Solution.', 4000); return}
   if(e.target.closest('[data-pair]')){arming = null; pairing = pairing === id ? null : id; renderBoards(); return}
   if(e.target.closest('[data-unpair]')){arming = null; await unpair(id); renderBoards(); toast('Unlinked.'); return}
@@ -2096,6 +2096,25 @@ $('#cards').addEventListener('click', async e => {
   if(t.dataset.mkdef != null){await makeDefault(id); renderBoards(); toast('Saved as this board\u2019s default.', 2200); return}
   if(defArm !== id){defArm = id; renderBoards(); return}
   defArm = null; await resetToDefault(id); await loadVersions(); renderBoards(); toast('Reset to its default. Its earlier state is under Saved versions as \u201cBefore last reset\u201d.', 4000);
+}, true);
+// Copy a Risks board to its Solution board: same drawing and title, the pair stays linked; typed Risks bullets aren't copied.
+let dupMenu = null, cpArm = null;
+async function copyToSolution(id){
+  if(board && board.id === id) await flush(); const r = await store.loadBoard(id); if(!r || !r.pair || !metas.has(r.pair)) return false;
+  const sid = r.pair, sb = board && board.id === sid ? JSON.parse(JSON.stringify(snap(true))) : await store.loadBoard(sid); if(!sb) return false;
+  const keep = JSON.parse(JSON.stringify(sb)); delete keep.view;
+  await idb.set('ver:auto-' + sid, {vid: 'auto-' + sid, of: sid, ofName: sb.name, name: 'Before last copy from Risks', saved: Date.now(), auto: true, snap: keep});
+  const its = JSON.parse(JSON.stringify((r.items || []).filter(i => i.tb == null)));
+  if(board && board.id === sid){board.title = r.title || null; board.bg = r.bg || board.bg; commit(its)}
+  else await editBoard(sid, b => {b.items = its; b.title = r.title || null; b.bg = r.bg || b.bg; b.thumb = r.thumb || null; b.view = r.view; b.updated = Date.now()});
+  await loadVersions(); return true;
+}
+$('#cards').addEventListener('click', async e => {
+  const t = e.target.closest('[data-dupm],[data-cpsol]'); if(!t) return; e.stopImmediatePropagation(); const id = t.closest('.card').dataset.id;
+  if(t.dataset.dupm != null){dupMenu = dupMenu === id ? null : id; cpArm = null; renderBoards(); return}
+  if(cpArm !== id){cpArm = id; renderBoards(); return}
+  cpArm = null; dupMenu = null; const ok = await copyToSolution(id); renderBoards();
+  toast(ok ? 'Copied to the Solution board. Its earlier drawing is under Saved versions.' : 'Couldn\u2019t find its Solution board.', 3500);
 }, true);
 $('#resetAll').onclick = async () => {const b = $('#resetAll'); if(!b.classList.contains('arm')){b.classList.add('arm'); b.textContent = 'Reset ' + [...defIds].filter(id => metas.has(id)).length + ' boards?'; return}
   b.classList.remove('arm'); const n = await resetAllDefaults(); renderBoards(); toast(n + (n === 1 ? ' board' : ' boards') + ' reset to default. Earlier states are under Saved versions.', 4000)};

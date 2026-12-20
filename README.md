@@ -78,6 +78,8 @@ A new board starts with the previous board's title.
   - Each pair has its own row in Boards, headed "Scenario N: title" (N and the title come from the session in the board title). An orange **RISKS** or green **SOLUTION** tag sits under the board title,
     including on the Mac viewer.
   - **⇄** always switches within the pair. **Unlink pair** undoes the pairing.
+  - **Copy to Solution:** on a Risks board in Boards, tap the duplicate icon, then **Copy to Solution** (tap twice). The Solution board gets
+    the same drawing and title, the pair stays linked, and its earlier drawing is kept under Saved versions. Typed Risks bullets aren't copied.
 - **Saved versions:** tap **Save version** in Boards (or ••• More > Save a version) to keep a copy of the board as it is now.
   Saved copies are listed under **Saved versions** at the bottom of Boards, apart from your boards. **Recall** puts a version back
   on its board (Undo returns what was there, and that state is also kept as "Before last recall"). If its board was deleted,
