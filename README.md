@@ -92,7 +92,7 @@ A new board starts with the previous board's title.
   - Add them in **••• More > Risks / Solution**, one bullet per line (Risks and Solution for the current pair).
   - Each session has default bullets, used when a board has none of its own (the board's session is found from its title).
     **Fill with defaults for Session 1 / 2 / 3** in the Bullets config loads them for editing.
-  - Tap the **RISKS** or **SOLUTION** tag under the title. Each bullet types itself letter by letter, with 10 seconds between bullets. This also shows on the Mac viewer.
+  - Tap the **RISKS** or **SOLUTION** tag under the title. Each tap types the next bullet letter by letter (a group heading comes with its first bullet). The next bullet waits until you tap again; after the last one, a tap starts the list over. This also shows on the Mac viewer.
   - Both lists (Risks and Solution) go on the left of the drawing; the view zooms out if needed to show the whole list.
   - A line ending in `:` (for example `Discover:`) is a group heading; the lines under it are its bullets.
   - The Solutions of all three scenarios (Discover / Govern / Protect) go on the right instead, with a callout from the traffic they act on:

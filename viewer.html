@@ -1277,7 +1277,7 @@ const cloud = {
 };
 let syncMsg = 'Saved on this device';
 // Where boards are kept matters on iPad: the Home Screen app and a Safari tab each have their own, separate boards.
-const APPV = 'v57';
+const APPV = 'v58';
 const WHERE = window.claude ? '' : (matchMedia('(display-mode: standalone)').matches || navigator.standalone) ? 'Home Screen app' : 'Safari tab (its boards are separate from the Home Screen app)';
 function setSync(m){syncMsg = m; const el = $('#sync'); if(el) el.textContent = m + (WHERE ? ' \u00b7 ' + metas.size + ' board' + (metas.size === 1 ? '' : 's') + ' \u00b7 ' + WHERE + ' \u00b7 ' + APPV : '')}
 
@@ -1564,7 +1564,7 @@ function livePreview(){
 }
 function liveSend(c){
   if(!board) return;
-  const msg = {t: 's', view: {x: view.x, y: view.y, z: view.z}, W, H, bg: board.bg || 'plain', hidden: [...hidden], title: board.title || null, pv: livePreview(), pvs: action && action.previews || null, prez: prez.on ? (prez.target ? '3d' : '2d') : null, board: board.id, flow: flowElapsed(), typ: typeElapsed(), role: pairOf() ? board.role : null, bname: board.name};
+  const msg = {t: 's', view: {x: view.x, y: view.y, z: view.z}, W, H, bg: board.bg || 'plain', hidden: [...hidden], title: board.title || null, pv: livePreview(), pvs: action && action.previews || null, prez: prez.on ? (prez.target ? '3d' : '2d') : null, board: board.id, flow: flowElapsed(), typ: typeElapsed(), typB: typeRun ? typeRun.beat : 0, role: pairOf() ? board.role : null, bname: board.name};
   if(editing && editing.label) msg.hidden.push(editing.it.id);
   if(c.items !== items || c.upd !== board.updated || c.board !== board.id){
     const all = msg.pv ? [...items, msg.pv] : items;
@@ -1608,7 +1608,7 @@ function startViewer(){
   const rd = lreader();
   const onData = d => {const m = rd(d); if(!m) return;
     if(m.t === 'img'){if(!shapes.some(x => x.id === m.id) && typeof m.src === 'string' && m.src.startsWith('data:image/')) shapes.push({id: m.id, src: m.src}); return}
-    if(m.t === 's'){host = m; if(m.items) items = m.items; if(m.flow != null){const t0 = performance.now() - m.flow; if(!flowRun || Math.abs(flowRun.t0 - t0) > 400) flowStart(t0)} else if(flowRun) flowStop(true); if(m.typ != null){const t1 = performance.now() - m.typ; if(!typeRun || Math.abs(typeRun.t0 - t1) > 400) typeStart(t1)} else if(typeRun) typeStop(true); if(typeRun && m.items) typeRun.sch = null; board.bg = m.bg; board.title = m.title || null; board.role = m.role || null; board.name = m.bname || ''; if(m.prez) openPrez(m.prez); else if(prez.on) closePrez(); hidden = new Set(m.hidden || []); action = m.pv || m.pvs ? {preview: m.pv, previews: m.pvs} : null; fit()}};
+    if(m.t === 's'){host = m; if(m.items) items = m.items; if(m.flow != null){const t0 = performance.now() - m.flow; if(!flowRun || Math.abs(flowRun.t0 - t0) > 400) flowStart(t0)} else if(flowRun) flowStop(true); if(m.typ != null){const t1 = performance.now() - m.typ; if(!typeRun || typeRun.beat !== (m.typB || 0) || Math.abs(typeRun.t0 - t1) > 400) typeStart(t1, m.typB)} else if(typeRun) typeStop(true); if(typeRun && m.items) typeRun.sch = null; board.bg = m.bg; board.title = m.title || null; board.role = m.role || null; board.name = m.bname || ''; if(m.prez) openPrez(m.prez); else if(prez.on) closePrez(); hidden = new Set(m.hidden || []); action = m.pv || m.pvs ? {preview: m.pv, previews: m.pvs} : null; fit()}};
   const retry = (ms = 3000) => {clearTimeout(retryT); retryT = setTimeout(connect, ms)};
   const showPill = () => {pill.hidden = false; pill.classList.remove('fade'); document.body.classList.remove('idle'); clearTimeout(idleT);
     idleT = setTimeout(() => {if(conn && conn.open){pill.classList.add('fade'); document.body.classList.add('idle')}}, 2500)};
@@ -1921,24 +1921,36 @@ function flowLabel(){const b = $('#flowBtn'); if(!b) return; b.classList.toggle(
 $('#flowBtn').onclick = () => {if(flowRun){flowStop(); return} openFlows()};
 /* ---------- Typed Challenge / Solution bullets ----------
    Tap the CHALLENGE / SOLUTION tag under the title: the heading types itself, then each bullet, letter by letter,
-   with 10 s between bullets. The bullets come from the Bullets config (More > Bullets), saved on each board as board.bul.
+   one bullet per tap (the next waits for the next tap). The bullets come from the Bullets config (More > Bullets), saved on each board as board.bul.
    They are placed right of the drawing when there's room on screen, otherwise under it. Generated items carry tb (order). */
-const TYPE_CH = 45, TYPE_GAP = 10000, TYPE_HEAD_GAP = 900; let typeRun = null, roleRect = null;
-function typeSchedule(list){const ts = list.filter(i => i.tb != null).sort((a, b) => a.tb - b.tb); let t = 0; const m = new Map();
-  ts.forEach((it, k) => {if(it.t !== 't'){const dur = it.t === 'l' ? FLOW_DRAW * .6 : 300; m.set(it.id, {s: t, e: t + dur}); t += dur; return}   // the callout draws first
-    const n = [...it.text].length; m.set(it.id, {s: t, e: t + n * TYPE_CH}); t += n * TYPE_CH + (it.th || (k === 0 && /^(Risks|Challenge|Solution)$/.test(it.text)) ? TYPE_HEAD_GAP : TYPE_GAP)}); return {m, end: ts.length ? m.get(ts[ts.length - 1].id).e : 0}}
+const TYPE_CH = 45, TYPE_HEAD_GAP = 900; let typeRun = null, roleRect = null;
+// Each tap on the tag shows one bullet: a beat is one bullet, plus any group heading (and, on the first, the callout) that comes before it.
+function typeSchedule(list){const ts = list.filter(i => i.tb != null).sort((a, b) => a.tb - b.tb); const m = new Map(), ends = []; let beat = 0, t = 0;
+  ts.forEach((it, k) => {let dur, gap = 0;
+    if(it.t !== 't') dur = it.t === 'l' ? FLOW_DRAW * .6 : 300;   // the callout draws first
+    else {dur = [...it.text].length * TYPE_CH; if(it.th || (k === 0 && /^(Risks|Challenge|Solution)$/.test(it.text))) gap = TYPE_HEAD_GAP}
+    m.set(it.id, {s: t, e: t + dur, beat}); t += dur + gap; ends[beat] = t + 0;
+    if(it.t === 't' && !gap){beat++; t = 0}});   // a bullet ends its beat
+  return {m, ends, beats: Math.max(1, ends.length)}}
 function typeElapsed(){return typeRun ? performance.now() - typeRun.t0 : null}
 function typeView(list){
   if(!typeRun || !list.some(i => i.tb != null)) return list;
   const e = typeElapsed(), S = typeRun.sch || (typeRun.sch = typeSchedule(list)), out = [];
-  for(const it of list){if(it.tb == null){out.push(it); continue} const q = S.m.get(it.id); if(!q || e >= q.e){out.push(it); continue} if(e < q.s) continue;
+  for(const it of list){if(it.tb == null){out.push(it); continue} const q = S.m.get(it.id); if(!q || q.beat < typeRun.beat || (q.beat === typeRun.beat && e >= q.e)){out.push(it); continue}
+    if(q.beat > typeRun.beat || e < q.s) continue;
     if(it.t !== 't' && it.t !== 'l'){out.push(it); continue}
     if(it.t === 'l'){const p = clamp((e - q.s) / (q.e - q.s), 0, 1), k = p * p * (3 - 2 * p), n = {...it, x2: it.x1 + (it.x2 - it.x1) * k, y2: it.y1 + (it.y2 - it.y1) * k}; delete n.ar; out.push(n); continue}
     const ch = [...it.text], n = Math.floor((e - q.s) / TYPE_CH); out.push({...it, text: ch.slice(0, n).join('') + '\u258f'})}
   return out;
 }
-function typeLoop(){if(!typeRun) return; if(!typeRun.sch) typeRun.sch = typeSchedule(items); if(typeElapsed() > typeRun.sch.end + 300){typeStop(); return} needBase = true; tick(); typeRun.raf = requestAnimationFrame(typeLoop)}
-function typeStart(t0){typeStop(true); typeRun = {t0: t0 ?? performance.now()}; typeLoop(); if(!VIEWER && typeof liveKick === 'function') liveKick()}
+// types the current bullet, then waits (still hiding the bullets after it) for the next tap; after the last bullet everything stays shown
+function typeLoop(){if(!typeRun) return; if(!typeRun.sch) typeRun.sch = typeSchedule(items); const S = typeRun.sch;
+  if(typeElapsed() > (S.ends[typeRun.beat] || 0) + 300){if(typeRun.beat >= S.beats - 1){typeStop(); return} typeRun.raf = 0; needBase = true; tick(); return}
+  needBase = true; tick(); typeRun.raf = requestAnimationFrame(typeLoop)}
+function typeStart(t0, beat){typeStop(true); typeRun = {t0: t0 ?? performance.now(), beat: beat || 0}; typeLoop(); if(!VIEWER && typeof liveKick === 'function') liveKick()}
+function typeNext(){if(!typeRun){typeBullets(); return} const S = typeRun.sch || (typeRun.sch = typeSchedule(items));
+  if(typeRun.beat >= S.beats - 1){typeStop(); return}
+  cancelAnimationFrame(typeRun.raf); typeRun.beat++; typeRun.t0 = performance.now(); typeLoop(); if(!VIEWER && typeof liveKick === 'function') liveKick()}
 function typeStop(quiet){if(!typeRun) return; cancelAnimationFrame(typeRun.raf); typeRun = null; redraw(); if(!quiet && !VIEWER && typeof liveKick === 'function') liveKick()}
 function wrapText(t, fs, st, maxW, indent){const words = t.split(' '), lines = []; let cur = '';
   for(const w of words){const nx = cur ? cur + ' ' + w : w; if(cur && measure(nx, fs, st).w > maxW){lines.push(cur); cur = indent + w} else cur = nx}
@@ -1988,7 +2000,7 @@ document.addEventListener('pointerdown', e => {
   if(VIEWER || !roleRect || !stage.contains(e.target) || ptrs.size) return; const r = roleRect;
   if(e.clientX < r.x - 6 || e.clientX > r.x + r.w + 6 || e.clientY < r.y - 6 || e.clientY > r.y + r.h + 6) return;
   e.preventDefault(); e.stopImmediatePropagation(); closePop();
-  if(typeRun) typeStop(); else typeBullets();
+  typeNext();
 }, true);
 
 /* ---------- Bullets config: Challenge / Solution bullets for this pair, and the step text of each traffic flow ---------- */
