@@ -24,7 +24,7 @@ and the button in the bottom-right corner brings it back.
 | Color / weight | Color, line weight, solid or dashed, arrowheads |
 | Undo / Redo | |
 | Traffic flows | Builds an animated traffic-flow diagram (see below) |
-| ⇄ (B) | Switches between the Challenge and Solution boards of a pair, or to the last board you used |
+| ⇄ (B) | Switches between the Risks and Solution boards of a pair, or to the last board you used |
 | Boards | All boards: open, rename, duplicate, delete, pair |
 | Full screen | Full screen |
 | ••• More | Background, Snap & align, toolbar edge, Save a version, Bullets, PNG export, backup and restore, zoom to fit, Present on Mac, clear board |
@@ -72,10 +72,10 @@ A new board starts with the previous board's title.
 
 - **Boards** lists every board, with its name, date, and buttons to rename, duplicate and delete.
 - New boards are saved the moment you create them.
-- **Challenge / Solution pairs:**
-  - On a board, tap **Pair as Challenge / Solution**. Then tap the board that holds its solution, or make a copy as the Solution.
+- **Risks / Solution pairs:**
+  - On a board, tap **Pair as Risks / Solution**. Then tap the board that holds its solution, or make a copy as the Solution.
   - If your boards are named like `1-challenge` / `1-solution`, tap **Pair by name** to pair them all at once.
-  - Each pair has its own row in Boards. An orange **CHALLENGE** or green **SOLUTION** tag sits under the board title,
+  - Each pair has its own row in Boards. An orange **RISKS** or green **SOLUTION** tag sits under the board title,
     including on the Mac viewer.
   - **⇄** always switches within the pair. **Unlink pair** undoes the pairing.
 - **Saved versions:** tap **Save version** in Boards (or ••• More > Save a version) to keep a copy of the board as it is now.
@@ -83,9 +83,9 @@ A new board starts with the previous board's title.
   on its board (Undo returns what was there, and that state is also kept as "Before last recall"). If its board was deleted,
   it opens as a new board. Versions are kept on this device and included in backups.
 - **Session titles:** Edit title has **Session 1 / 2 / 3** buttons that fill in each session's title and subtitle.
-- **Typed Challenge / Solution bullets:**
-  - Add them in **••• More > Bullets**, one bullet per line (Challenge and Solution for the current pair).
-  - Tap the **CHALLENGE** or **SOLUTION** tag under the title. A "Challenge" (or "Solution") heading types itself letter by letter,
+- **Typed Risks / Solution bullets:**
+  - Add them in **••• More > Bullets**, one bullet per line (Risks and Solution for the current pair).
+  - Tap the **RISKS** or **SOLUTION** tag under the title. A "Risks" (or "Solution") heading types itself letter by letter,
     then each bullet underneath, with 10 seconds between bullets. This also shows on the Mac viewer.
   - The list goes to the right of the drawing if there's room on screen, otherwise under it.
   - Tap the tag while it types to show everything at once; tap it again later to retype it (the old list is replaced). Undo removes it.
@@ -98,7 +98,8 @@ It then builds the diagram one step at a time:
 - the step number appears on the diagram, then its bullet appears;
 - the next step follows 10 seconds later.
 
-The steps are listed at the top right of the diagram. Change their wording in **••• More > Bullets** (one step per line;
+The steps are listed at the top right of the diagram. Change their wording in **••• More > Bullets** under Session 1 (NG-SWG), Session 2 (Agentic Reverse Proxy)
+or Session 3 (AI Gateway), one step per line;
 an empty line keeps the default); new flows use your text.
 
 Tap the button again during the build to show everything at once. Tap it after moving icons to redraw the flow. Undo removes it.
@@ -115,7 +116,7 @@ Mirroring an iPad keeps the iPad's own screen shape. To fill a 16:9 screen inste
 1. On the iPad, open **More → Present on Mac → Start presenting**.
 2. On the Mac, open `https://bobegilbert.github.io/ipad-whiteboard/viewer.html` and type the 6-character code once.
 
-The Mac window follows the iPad live: drawing, shapes, text, pan and zoom, traffic-flow builds and the Challenge / Solution tag.
+The Mac window follows the iPad live: drawing, shapes, text, pan and zoom, traffic-flow builds and the Risks / Solution tag.
 Double-click or press F for full screen. The link goes directly between the two devices. They find each other through the free
 PeerJS service (peerjs.com). `peerjs.min.js` is PeerJS 1.5.5 (MIT license).
 
