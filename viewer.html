@@ -857,7 +857,7 @@ function openTextStyle(anchor){
 /* ---------- custom shapes (stamps) ---------- */
 let stampEdit = false, editId = null, importSec = 0;
 const SECS = 3;
-let secNames = {names: ['Section 1', 'Section 2', 'Section 3'], updated: 0};
+let secNames = {names: ['Session 1', 'Session 2', 'Session 3'], updated: 0};
 const secOf = x => (x.sec >= 0 && x.sec < SECS ? x.sec : 0);
 function openStamps(force){
   const anchor = $('#stampBtn'), list = shapes.filter(s => !s.hidden);
@@ -1275,7 +1275,7 @@ const cloud = {
 };
 let syncMsg = 'Saved on this device';
 // Where boards are kept matters on iPad: the Home Screen app and a Safari tab each have their own, separate boards.
-const APPV = 'v40';
+const APPV = 'v41';
 const WHERE = window.claude ? '' : (matchMedia('(display-mode: standalone)').matches || navigator.standalone) ? 'Home Screen app' : 'Safari tab (its boards are separate from the Home Screen app)';
 function setSync(m){syncMsg = m; const el = $('#sync'); if(el) el.textContent = m + (WHERE ? ' \u00b7 ' + metas.size + ' board' + (metas.size === 1 ? '' : 's') + ' \u00b7 ' + WHERE + ' \u00b7 ' + APPV : '')}
 
@@ -2093,6 +2093,7 @@ async function boot(){
   await recoverBoards();
   try{await loadVersions(); await applySessionTitles()}catch(e){console.warn(e)}
   {const sn = await idb.get('settings:sections'); if(sn && Array.isArray(sn.names) && sn.names.length === SECS) secNames = sn}
+  if(!LS.get('secSess40', false)){secNames = {names: ['Session 1', 'Session 2', 'Session 3'], updated: Date.now()}; await store.putSections(); LS.set('secSess40', true)}   // Bob renamed the shape sections to the three sessions
   shapes = (await idb.all('shape:')).map(x => (x.created ||= x.updated, x)).sort((a, b) => a.created - b.created);
   updUI();
   try{navigator.storage && navigator.storage.persist && navigator.storage.persist()}catch{}
