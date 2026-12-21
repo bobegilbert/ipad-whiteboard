@@ -1277,7 +1277,7 @@ const cloud = {
 };
 let syncMsg = 'Saved on this device';
 // Where boards are kept matters on iPad: the Home Screen app and a Safari tab each have their own, separate boards.
-const APPV = 'v65';
+const APPV = 'v66';
 const WHERE = window.claude ? '' : (matchMedia('(display-mode: standalone)').matches || navigator.standalone) ? 'Home Screen app' : 'Safari tab (its boards are separate from the Home Screen app)';
 function setSync(m){syncMsg = m; const el = $('#sync'); if(el) el.textContent = m + (WHERE ? ' \u00b7 ' + metas.size + ' board' + (metas.size === 1 ? '' : 's') + ' \u00b7 ' + WHERE + ' \u00b7 ' + APPV : '')}
 
@@ -1566,7 +1566,7 @@ function livePreview(){
 }
 function liveSend(c){
   if(!board) return;
-  const msg = {t: 's', view: {x: view.x, y: view.y, z: view.z}, W, H, bg: board.bg || 'plain', hidden: [...hidden], title: board.title || null, pv: livePreview(), pvs: action && action.previews || null, prez: prez.on ? (prez.target ? '3d' : '2d') : null, board: board.id, flow: flowElapsed(), typ: typeElapsed(), typB: typeRun ? typeRun.beat : 0, role: pairOf() ? board.role : null, bname: board.name};
+  const msg = {t: 's', view: {x: view.x, y: view.y, z: view.z}, W, H, bg: board.bg || 'plain', hidden: [...hidden], title: board.title || null, pv: livePreview(), pvs: action && action.previews || null, prez: prez.on ? (prez.target ? '3d' : '2d') : null, board: board.id, flow: flowElapsed(), flowS: flowRun ? flowRun.step : 1, typ: typeElapsed(), typB: typeRun ? typeRun.beat : 0, role: pairOf() ? board.role : null, bname: board.name};
   if(editing && editing.label) msg.hidden.push(editing.it.id);
   if(c.items !== items || c.upd !== board.updated || c.board !== board.id){
     const all = msg.pv ? [...items, msg.pv] : items;
@@ -1610,7 +1610,7 @@ function startViewer(){
   const rd = lreader();
   const onData = d => {const m = rd(d); if(!m) return;
     if(m.t === 'img'){if(!shapes.some(x => x.id === m.id) && typeof m.src === 'string' && m.src.startsWith('data:image/')) shapes.push({id: m.id, src: m.src}); return}
-    if(m.t === 's'){host = m; if(m.items) items = m.items; if(m.flow != null){const t0 = performance.now() - m.flow; if(!flowRun || Math.abs(flowRun.t0 - t0) > 400) flowStart(t0)} else if(flowRun) flowStop(true); if(m.typ != null){const t1 = performance.now() - m.typ; if(!typeRun || typeRun.beat !== (m.typB || 0) || Math.abs(typeRun.t0 - t1) > 400) typeStart(t1, m.typB)} else if(typeRun) typeStop(true); if(typeRun && m.items) typeRun.sch = null; board.bg = m.bg; board.title = m.title || null; board.role = m.role || null; board.name = m.bname || ''; if(m.prez) openPrez(m.prez); else if(prez.on) closePrez(); hidden = new Set(m.hidden || []); action = m.pv || m.pvs ? {preview: m.pv, previews: m.pvs} : null; fit()}};
+    if(m.t === 's'){host = m; if(m.items) items = m.items; if(m.flow != null){const t0 = performance.now() - m.flow; if(!flowRun || flowRun.step !== (m.flowS || 1) || Math.abs(flowRun.t0 - t0) > 400) flowStart(t0, m.flowS)} else if(flowRun) flowStop(true); if(m.typ != null){const t1 = performance.now() - m.typ; if(!typeRun || typeRun.beat !== (m.typB || 0) || Math.abs(typeRun.t0 - t1) > 400) typeStart(t1, m.typB)} else if(typeRun) typeStop(true); if(typeRun && m.items) typeRun.sch = null; board.bg = m.bg; board.title = m.title || null; board.role = m.role || null; board.name = m.bname || ''; if(m.prez) openPrez(m.prez); else if(prez.on) closePrez(); hidden = new Set(m.hidden || []); action = m.pv || m.pvs ? {preview: m.pv, previews: m.pvs} : null; fit()}};
   const retry = (ms = 3000) => {clearTimeout(retryT); retryT = setTimeout(connect, ms)};
   const showPill = () => {pill.hidden = false; pill.classList.remove('fade'); document.body.classList.remove('idle'); clearTimeout(idleT);
     idleT = setTimeout(() => {if(conn && conn.open){pill.classList.add('fade'); document.body.classList.add('idle')}}, 2500)};
@@ -1924,21 +1924,37 @@ function openFlows(){
   openPop($('#flowBtn'), html, 'flows'); if(pop.hidden) return;
   pop.querySelectorAll('[data-flow]').forEach(b => b.onclick = () => {closePop(); addFlow(b.dataset.flow)});
 }
-// Building the flow one step at a time: each step's lines draw themselves, then its bullet appears; the next step follows 10 s later.
-// Everything is already on the board; this only decides what is shown while the build runs (on the iPad, the Mac viewer and in Play).
-const FLOW_STEP = 10000, FLOW_DRAW = 1800; let flowRun = null;
+// Building the flow one step at a time: step 1 draws when the flow is added; each tap or click on the steps list then draws the
+// next step's lines, and its bullet appears. After the last step, taps do nothing more (the whole flow stays on screen).
+// Everything is already on the board; this only decides what is shown while the build runs (on this screen and the Mac viewer).
+const FLOW_DRAW = 1800; let flowRun = null, flowDone = null;   // flowDone: the board whose flow finished building
 function flowElapsed(){return flowRun ? performance.now() - flowRun.t0 : null}
+const flowLast = () => Math.max(1, ...items.map(i => i.fst || 0));
 function flowView(list){
   if(!flowRun || !list.some(i => i.fst)) return list;
-  const e = flowElapsed(), step = Math.floor(e / FLOW_STEP) + 1, p = clamp((e - (step - 1) * FLOW_STEP) / FLOW_DRAW, 0, 1);
+  const e = flowElapsed(), step = flowRun.step, p = clamp(e / FLOW_DRAW, 0, 1);
   const out = []; for(const it of list){if(!it.fst || it.fst < step){out.push(it); continue} if(it.fst > step) continue;
     if(it.t === 'l'){if(p >= 1){out.push(it); continue} const q = p * p * (3 - 2 * p); const n = {...it, x2: it.x1 + (it.x2 - it.x1) * q, y2: it.y1 + (it.y2 - it.y1) * q}; delete n.ar; out.push(n); continue}
     if(it.t === 't' && /^[\u2460-\u2468] /.test(it.text) ? p >= 1 : p >= .6) out.push(it)}   // the bullet appears once its lines have drawn
   return out;
 }
-function flowLoop(){if(!flowRun) return; if(flowElapsed() > (Math.max(1, ...items.map(i => i.fst || 0)) - 1) * FLOW_STEP + FLOW_DRAW + 200){flowStop(); return} needBase = true; tick(); flowRun.raf = requestAnimationFrame(flowLoop)}
-function flowStart(t0){flowStop(true); flowRun = {t0: t0 ?? performance.now()}; flowLabel(); flowLoop(); if(typeof liveKick === 'function' && !VIEWER) liveKick()}
+// draws the current step, then waits for the next tap
+function flowLoop(){if(!flowRun) return; if(flowElapsed() > FLOW_DRAW + 200){if(flowRun.step >= flowLast()){flowDone = board; flowStop(); return} flowRun.raf = 0; needBase = true; tick(); return}
+  needBase = true; tick(); flowRun.raf = requestAnimationFrame(flowLoop)}
+function flowStart(t0, step){flowStop(true); flowDone = null; flowRun = {t0: t0 ?? performance.now(), step: step || 1}; flowLabel(); flowLoop(); if(typeof liveKick === 'function' && !VIEWER) liveKick()}
+function flowNext(){if(!flowRun) return; if(flowRun.step >= flowLast()){flowDone = board; flowStop(); return}
+  cancelAnimationFrame(flowRun.raf); flowRun.step++; flowRun.t0 = performance.now(); flowLoop(); if(typeof liveKick === 'function' && !VIEWER) liveKick()}
 function flowStop(quiet){if(!flowRun) return; cancelAnimationFrame(flowRun.raf); flowRun = null; flowLabel(); redraw(); if(!quiet && !VIEWER && typeof liveKick === 'function') liveKick()}
+// the steps list (its heading and every step, shown or not), where a tap brings in the next step
+function flowListBox(){const ts = items.filter(i => i.fl === 1 && i.t === 't' && !/^[\u2460-\u2468]$/.test(i.text)); if(!ts.length) return null;
+  const bs = ts.map(bbox), a = Math.min(...bs.map(q => q.x)), b = Math.min(...bs.map(q => q.y)); return {x: a, y: b, w: Math.max(...bs.map(q => q.x + q.w)) - a, h: Math.max(...bs.map(q => q.y + q.h)) - b}}
+document.addEventListener('pointerdown', e => {
+  // after the last step, taps there (except with the select tool) still do nothing, so nothing restarts or gets selected by accident
+  if(VIEWER || !(flowRun || (flowDone === board && st.tool !== 'move')) || !stage.contains(e.target) || ptrs.size) return; const r = flowListBox(); if(!r) return;
+  const w = toW(e.clientX, e.clientY), pad = 16 / view.z;
+  if(w.x < r.x - pad || w.x > r.x + r.w + pad || w.y < r.y - pad || w.y > r.y + r.h + pad) return;
+  e.preventDefault(); e.stopImmediatePropagation(); closePop(); flowNext();
+}, true);
 function flowLabel(){const b = $('#flowBtn'); if(!b) return; b.classList.toggle('on', !!flowRun); b.title = flowRun ? 'Show the whole flow now' : 'Traffic flows'}
 $('#flowBtn').onclick = () => {if(flowRun){flowStop(); return} openFlows()};
 /* ---------- Typed Challenge / Solution bullets ----------

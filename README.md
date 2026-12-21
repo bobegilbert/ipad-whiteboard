@@ -109,7 +109,7 @@ Tap **Traffic flows**, then choose a flow (each is labeled with its scenario: NG
 It then builds the diagram one step at a time:
 - the dashed lines for each step draw in, blue for the request and green for the response;
 - the step number appears on the diagram, then its bullet appears;
-- the next step follows 10 seconds later.
+- the next step waits until you tap or click the steps list; after the last step, more taps leave the whole flow on screen.
 
 The steps are listed at the top left of the diagram (the Solution list goes on the right). The icons and the view stay exactly where they are: only the lines, numbers and steps are added, and the steps' text gets smaller if that's what it takes to fit on screen (with too little room on the left, the list goes on the right or below). Change their wording in **••• More > Risks / Solution** under Session 1 (NG-SWG), Session 2 (Agentic Reverse Proxy)
 or Session 3 (AI Gateway), one step per line;
