@@ -107,7 +107,7 @@ It then builds the diagram one step at a time:
 - the step number appears on the diagram, then its bullet appears;
 - the next step follows 10 seconds later.
 
-The steps are listed at the top right of the diagram. Change their wording in **••• More > Risks / Solution** under Session 1 (NG-SWG), Session 2 (Agentic Reverse Proxy)
+The steps are listed at the top left of the diagram (the Solution list goes on the right). Change their wording in **••• More > Risks / Solution** under Session 1 (NG-SWG), Session 2 (Agentic Reverse Proxy)
 or Session 3 (AI Gateway), one step per line;
 an empty line keeps the default); new flows use your text.
 
