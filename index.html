@@ -1277,7 +1277,7 @@ const cloud = {
 };
 let syncMsg = 'Saved on this device';
 // Where boards are kept matters on iPad: the Home Screen app and a Safari tab each have their own, separate boards.
-const APPV = 'v63';
+const APPV = 'v64';
 const WHERE = window.claude ? '' : (matchMedia('(display-mode: standalone)').matches || navigator.standalone) ? 'Home Screen app' : 'Safari tab (its boards are separate from the Home Screen app)';
 function setSync(m){syncMsg = m; const el = $('#sync'); if(el) el.textContent = m + (WHERE ? ' \u00b7 ' + metas.size + ' board' + (metas.size === 1 ? '' : 's') + ' \u00b7 ' + WHERE + ' \u00b7 ' + APPV : '')}
 
@@ -1377,6 +1377,8 @@ function show(b){
   Object.assign(view, b.view && isFinite(b.view.z) ? b.view : {x: 0, y: 0, z: 1}); LS.set('last', b.id);
   if(!VIEWER && prevSeen && prevSeen.id !== b.id && !prevSeen.fresh){LS.set('prev', prevSeen.id)} prevSeen = b; updSwitch();
   updUndo(); redraw();
+  // a board saved without a view (e.g. reset to an older default) opens showing all of it, not at the canvas origin
+  if(!VIEWER && b.id !== 'viewer' && !(b.view && isFinite(b.view.z)) && items.length) fit();
 }
 async function newBoard(){await flush(); const t = Date.now(), T = board ? board.title : LS.get('lastTitle', null);
   show({id: 'b' + rid(), name: nameFor(), created: t, updated: t, bg: 'grid', items: [], fresh: true, title: T && (T.t || T.s) ? {t: T.t || '', s: T.s || ''} : null});
@@ -2135,7 +2137,7 @@ $('#saveVer').onclick = () => {closeBoards(); openSaveVersion($('#boardsBtn'), t
    for one board or all of them. Before a reset, what was there is kept as that board's "Before last reset" saved version. */
 let defIds = new Set(), defArm = null;
 async function loadDefaults(){defIds = new Set((await idb.keys('def:')).map(k => k.slice(4)))}
-const defPart = b => {const s = JSON.parse(JSON.stringify({items: b.items || [], title: b.title || null, bg: b.bg || 'plain', bul: b.bul || null, thumb: b.thumb || null})); return s};
+const defPart = b => {const s = JSON.parse(JSON.stringify({items: b.items || [], title: b.title || null, bg: b.bg || 'plain', bul: b.bul || null, thumb: b.thumb || null, view: b.view && isFinite(b.view.z) ? b.view : null})); return s};   // the view too, so a reset looks exactly like the saved default
 async function makeDefault(id){
   if(board && board.id === id) await flush(); const b = board && board.id === id ? snap(true) : await store.loadBoard(id); if(!b) return;
   await idb.set('def:' + id, {id, saved: Date.now(), snap: defPart(b)}); defIds.add(id);
@@ -2145,11 +2147,11 @@ async function resetToDefault(id){
   if(board && board.id === id){
     await flush(); const keep = JSON.parse(JSON.stringify(snap(true))); delete keep.view;
     await idb.set('ver:auto-' + id, {vid: 'auto-' + id, of: id, ofName: board.name, name: 'Before last reset', saved: Date.now(), auto: true, snap: keep});
-    board.title = s.title; board.bg = s.bg; board.bul = s.bul; commit(s.items); fit();
+    board.title = s.title; board.bg = s.bg; board.bul = s.bul; commit(s.items); if(s.view){Object.assign(view, s.view); redraw(); viewChanged()} else fit();
   } else {
     const b = await store.loadBoard(id); if(!b) return false; const keep = JSON.parse(JSON.stringify(b)); delete keep.view;
     await idb.set('ver:auto-' + id, {vid: 'auto-' + id, of: id, ofName: b.name, name: 'Before last reset', saved: Date.now(), auto: true, snap: keep});
-    await editBoard(id, x => {x.items = s.items; x.title = s.title; x.bg = s.bg; x.bul = s.bul; x.thumb = s.thumb; x.updated = Date.now(); delete x.view});
+    await editBoard(id, x => {x.items = s.items; x.title = s.title; x.bg = s.bg; x.bul = s.bul; x.thumb = s.thumb; x.updated = Date.now(); if(s.view) x.view = s.view; else delete x.view});
   }
   return true;
 }
