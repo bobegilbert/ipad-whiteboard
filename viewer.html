@@ -6,14 +6,14 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
-<meta name="apple-mobile-web-app-title" content="Whiteboard">
-<title>Whiteboard</title>
+<meta name="apple-mobile-web-app-title" content="Bob's Whiteboard">
+<title>Bob's Whiteboard</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" type="image/png" href="icon-192.png">
 <meta name="theme-color" content="#ffffff">
 
-<meta name="claude:search" content="A minimalist whiteboard for iPad and touch screens: draw with a pencil or finger, pick colors and line thickness, and add squares, circles, lines, typed text and your own PNG stamps with labels underneath. The dark toolbar dock can be dragged and pinned to any edge of the screen. Several boards can be saved and reopened, and the board can go full screen for screen sharing, and boards can be exported as PNG images. Similar to a sketchpad or digital chalkboard.">
+<meta name="claude:search" content="Bob's Whiteboard, a web app for iPad, Mac and touch screens: draw with a pencil or finger, pick colors and line thickness, and add squares, circles, lines, typed text and your own PNG stamps with labels underneath. The dark toolbar dock can be dragged and pinned to any edge of the screen. Several boards can be saved and reopened, and the board can go full screen for screen sharing, and boards can be exported as PNG images. Similar to a sketchpad or digital chalkboard.">
 <style>
 :root{--dock:#1c1f24;--dock2:#2a2e35;--ink:#f3f4f6;--mute:#9aa1ad;--acc:#2f6bff;--line:#3a3f48;--danger:#ff5a5f;color-scheme:light}
 *{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
@@ -1226,7 +1226,7 @@ const idb = {
       try{return await this.run(mode, f)}catch(e){console.warn('idb', e); try{this.db.close()}catch{} this.db = null}
     }
     if(mode === 'readwrite') this.fail(); return undefined},
-  fail(){setSync('Couldn\u2019t save on this iPad just now'); if(Date.now() - this.warned > 20000){this.warned = Date.now(); toast('Couldn\u2019t save on this iPad just now. A spare copy was kept; use Back up to be safe.', 5000)}},
+  fail(){setSync('Couldn\u2019t save on this device just now'); if(Date.now() - this.warned > 20000){this.warned = Date.now(); toast('Couldn\u2019t save on this device just now. A spare copy was kept; use Back up to be safe.', 5000)}},
   async get(k){if(!this.ok) return this.mem.get(k); return this.req('readonly', s => s.get(k))},
   async set(k, v){if(!this.ok){this.mem.set(k, v); return} return this.req('readwrite', s => s.put(v, k))},
   async del(k){if(!this.ok){this.mem.delete(k); return} return this.req('readwrite', s => s.delete(k))},
@@ -1277,7 +1277,7 @@ const cloud = {
 };
 let syncMsg = 'Saved on this device';
 // Where boards are kept matters on iPad: the Home Screen app and a Safari tab each have their own, separate boards.
-const APPV = 'v61';
+const APPV = 'v62';
 const WHERE = window.claude ? '' : (matchMedia('(display-mode: standalone)').matches || navigator.standalone) ? 'Home Screen app' : 'Safari tab (its boards are separate from the Home Screen app)';
 function setSync(m){syncMsg = m; const el = $('#sync'); if(el) el.textContent = m + (WHERE ? ' \u00b7 ' + metas.size + ' board' + (metas.size === 1 ? '' : 's') + ' \u00b7 ' + WHERE + ' \u00b7 ' + APPV : '')}
 
@@ -1579,7 +1579,7 @@ function openLive(){
     <div class="livecode">${esc(liveCode())}</div>
     <div class="livest ${lv.ok ? 'ok' : ''}" id="lst"><i></i><span>${esc(lv.status)}</span></div>
     <button class="mi" id="lOff">Stop presenting</button>`
-    : `<p>Show this board live in a full-screen window on your Mac, at the Mac\u2019s full width. Then share that window instead of mirroring the iPad.</p>
+    : `<p>Show this board live in a full-screen window on your Mac, at the Mac\u2019s full width. Then share that window instead of mirroring this screen.</p>
     <button class="mi" id="lOn">Start presenting</button>`}</div>`;
   pop.innerHTML = html; pop.hidden = false; popFor = 'live'; placePop($('#moreBtn'));
   if($('#lOn')) $('#lOn').onclick = async () => {await liveStart(); openLive()};
@@ -1591,11 +1591,11 @@ document.addEventListener('visibilitychange', () => {
 
 /* ---------- viewer page (runs on the Mac) ---------- */
 function startViewer(){
-  document.body.classList.add('viewer'); document.title = 'Whiteboard viewer';
+  document.body.classList.add('viewer'); document.title = 'Bob\'s Whiteboard viewer';
   board = {id: 'viewer', bg: 'plain'}; items = []; dock.hidden = true;
   const w = document.createElement('div'); w.id = 'vwin';
-  w.innerHTML = `<div class="card"><h1>Whiteboard viewer</h1><p>On the iPad, open the More menu, tap <b>Present on Mac</b>, then type the code it shows.</p>
-    <input id="vcode" maxlength="6" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="Code from the iPad"><button id="vgo">Connect</button><div id="vmsg"></div></div>`;
+  w.innerHTML = `<div class="card"><h1>Bob’s Whiteboard viewer</h1><p>On the device you draw on (iPad or Mac), open the More menu, tap <b>Present on Mac</b>, then type the code it shows.</p>
+    <input id="vcode" maxlength="6" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="Code from the presenting device"><button id="vgo">Connect</button><div id="vmsg"></div></div>`;
   const pill = document.createElement('div'); pill.id = 'vpill'; pill.hidden = true;
   pill.innerHTML = '<span id="vps"></span><button id="vfs">Full screen</button><button id="vchg">Change code</button>';
   document.body.append(w, pill);
@@ -1616,15 +1616,15 @@ function startViewer(){
     clearTimeout(retryT); if(!code) return;
     try{await loadPeerLib()}catch{msg('Couldn\u2019t load. Check the internet connection.'); return retry(5000)}
     if(!peer || peer.destroyed){peer = new Peer(peerOpts());
-      peer.on('error', e => {const t = e && e.type; msg(t === 'peer-unavailable' ? 'Waiting for the iPad. Tap Present on Mac there.' : 'No connection. Retrying\u2026'); if(t !== 'peer-unavailable'){try{peer.destroy()}catch{} peer = null} retry(t === 'peer-unavailable' ? 3000 : 5000)});
+      peer.on('error', e => {const t = e && e.type; msg(t === 'peer-unavailable' ? 'Waiting for the presenting device. Tap Present on Mac there.' : 'No connection. Retrying\u2026'); if(t !== 'peer-unavailable'){try{peer.destroy()}catch{} peer = null} retry(t === 'peer-unavailable' ? 3000 : 5000)});
       peer.on('disconnected', () => {try{peer.reconnect()}catch{}});
       await new Promise(r => {if(peer.open) r(); else {peer.on('open', r); setTimeout(r, 8000)}})}
     if(!peer || !peer.open){msg('No connection. Retrying\u2026'); return retry(4000)}
     if(conn){try{conn.close()}catch{}}
     const c = peer.connect(PEER_PREFIX + code.toLowerCase(), {serialization: 'raw', reliable: true}); conn = c;
-    c.on('open', () => {if(conn !== c) return; w.hidden = true; msg('Connected to the iPad'); showPill()});
+    c.on('open', () => {if(conn !== c) return; w.hidden = true; msg('Connected'); showPill()});
     c.on('data', onData);
-    c.on('close', () => {if(conn !== c) return; conn = null; msg('The iPad disconnected. Waiting for it\u2026'); showPill(); retry(2000)});
+    c.on('close', () => {if(conn !== c) return; conn = null; msg('The presenting device disconnected. Waiting for it\u2026'); showPill(); retry(2000)});
     setTimeout(() => {if(conn === c && !c.open){try{c.close()}catch{} conn = null; retry(0)}}, 8000);
   }
   const go = () => {const v = $('#vcode').value.trim().toUpperCase().replace(/[^A-Z0-9]/g, ''); if(v.length !== 6){msg('The code has 6 letters and numbers.'); return}

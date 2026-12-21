@@ -1,7 +1,11 @@
-# Whiteboard
+# Bob's Whiteboard
 
-A minimalist whiteboard for iPad, built to draw on the iPad and present to a Mac. It runs as a full-screen Home Screen web app:
-open https://bobegilbert.github.io/ipad-whiteboard/ in Safari, tap **Share**, then **Add to Home Screen**.
+Bob's Whiteboard is a web app, so it runs on an iPad and on a Mac. Draw with a pencil, a finger or a mouse, and present on a Mac.
+Open https://bobegilbert.github.io/ipad-whiteboard/ in a browser:
+- **iPad:** in Safari, tap **Share**, then **Add to Home Screen**, to run it full screen like an app.
+- **Mac:** use it in Safari or Chrome, or in Safari choose **File → Add to Dock** to get it as its own app.
+
+Each device and each browser keeps its own boards. Use **More → Back up all boards** and **Restore from backup** on the other device or browser to move boards between them. Custom shapes from library.json appear everywhere.
 
 Everything is in `index.html`; `sw.js` adds offline support. This guide covers version **v35**.
 **Boards → bottom line** shows the version you're running.
@@ -27,7 +31,7 @@ and the button in the bottom-right corner brings it back.
 | ⇄ (B) | Switches between the Risks and Solution boards of a pair, or to the last board you used |
 | Boards | All boards: open, rename, duplicate, delete, pair |
 | Full screen | Full screen |
-| ••• More | Background, Snap & align, toolbar edge, Save a version, Bullets, PNG export, backup and restore, zoom to fit, Present on Mac, clear board |
+| ••• More | Background, Snap & align, toolbar edge, Save a version, Risks / Solution, PNG export, backup and restore, zoom to fit, Present on Mac, clear board |
 
 Pinch with two fingers to zoom, and drag with two fingers to pan.
 
@@ -121,7 +125,7 @@ Tap the button again during the build to show everything at once. Tap it after m
 
 ## Present on a Mac at full width
 
-Mirroring an iPad keeps the iPad's own screen shape. To fill a 16:9 screen instead:
+Mirroring an iPad keeps the iPad's own screen shape (this is for presenting from an iPad). To fill a 16:9 screen instead:
 1. On the iPad, open **More → Present on Mac → Start presenting**.
 2. On the Mac, open `https://bobegilbert.github.io/ipad-whiteboard/viewer.html` and type the 6-character code once.
 
@@ -131,7 +135,7 @@ PeerJS service (peerjs.com). `peerjs.min.js` is PeerJS 1.5.5 (MIT license).
 
 ## Saving, backups and updates
 
-- Boards and shapes are saved on the iPad (IndexedDB), plus a spare copy of each board in case a save fails.
+- Boards and shapes are saved on the device, in the browser (IndexedDB), plus a spare copy of each board in case a save fails.
   **The Home Screen app and a Safari tab keep separate boards.** Boards shows which one you're in and how many boards it holds.
 - iPadOS deletes a Home Screen app's data if its icon is removed and added again. Use **More → Back up all boards** to save
   a backup file, and **Restore from backup** to bring it back.
