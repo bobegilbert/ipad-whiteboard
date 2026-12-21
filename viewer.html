@@ -1277,7 +1277,7 @@ const cloud = {
 };
 let syncMsg = 'Saved on this device';
 // Where boards are kept matters on iPad: the Home Screen app and a Safari tab each have their own, separate boards.
-const APPV = 'v64';
+const APPV = 'v65';
 const WHERE = window.claude ? '' : (matchMedia('(display-mode: standalone)').matches || navigator.standalone) ? 'Home Screen app' : 'Safari tab (its boards are separate from the Home Screen app)';
 function setSync(m){syncMsg = m; const el = $('#sync'); if(el) el.textContent = m + (WHERE ? ' \u00b7 ' + metas.size + ' board' + (metas.size === 1 ? '' : 's') + ' \u00b7 ' + WHERE + ' \u00b7 ' + APPV : '')}
 
@@ -1888,21 +1888,22 @@ function addFlow(kind){
   {const all = [...srcs, ...dsts, gw, ...out.filter(i => i.t === 't')].map(bbox), side = F.side !== 'bottom', k0 = out.length;
     const dl = Math.min(...all.map(b => b.x)), dr = Math.max(...all.map(b => b.x + b.w)), dt = Math.min(...all.map(b => b.y)), db = Math.max(...all.map(b => b.y + b.h));
     const tbl = list.filter(i => i.tb != null).map(bbox).filter(b => b.x + b.w <= dl), edge = tbl.length ? Math.min(dl, ...tbl.map(b => b.x)) : dl;
+    const f0 = clamp(fs * 1.15, 18, 60);   // step text: larger, for reading on a webinar
     const tbr = list.some(i => i.tb != null && bbox(i).x >= dr);   // a Solution list already on the right
     // pos: 'left' (preferred), 'right' or 'below' the diagram
     const build = (f2, pos) => {out.length = k0; const x0 = pos === 'below' ? dl : 0, y0 = pos === 'below' ? db + fs * 2.4 : dt;
       const hd = txt(F.name + ' traffic flow', x0, y0, {fs: f2 * 1.15, b: 1});
       // long steps wrap so the list stays about as wide as the diagram
-      const maxW = Math.max(f2 * 14, (dr - dl) * (pos === 'below' ? 1 : .75) * f2 / clamp(fs * .9, 14, 48));
+      const maxW = Math.max(f2 * 14, (dr - dl) * (pos === 'below' ? 1 : .75) * f2 / f0);
       const wrap = t => {const words = t.split(' '), lines = []; let cur = '';
         for(const w of words){const nx = cur ? cur + ' ' + w : w; if(cur && measure(nx, f2, {}).w > maxW){lines.push(cur); cur = '\u2003 ' + w} else cur = nx}
         if(cur) lines.push(cur); return lines.join('\n')};
-      let y = y0 + hd.h + f2 * .4; flowSteps(kind).forEach((t, i) => {const it = txt(wrap(CIRC(i + 1) + ' ' + t), x0, y, {fs: f2, c: '#374151', fst: i + 1}); y += it.h + f2 * .35});
+      let y = y0 + hd.h + f2 * .4; flowSteps(kind).forEach((t, i) => {const it = txt(wrap(CIRC(i + 1) + ' ' + t), x0, y, {fs: f2, c: '#1f2937', fst: i + 1}); y += it.h + f2 * .35});
       const L0 = out.slice(k0), lw2 = Math.max(...L0.map(i => i.w)), gap = Math.min(fs * 3, f2 * 3);
       if(pos === 'left'){const nx = r1(edge - gap - lw2); L0.forEach(i => i.x = r1(i.x + nx))}
       if(pos === 'right'){const nx = r1(dr + gap); L0.forEach(i => i.x = r1(i.x + nx))}
       const bs = L0.map(bbox); return {l: Math.min(...bs.map(q => q.x)), r: Math.max(...bs.map(q => q.x + q.w)), t: Math.min(...bs.map(q => q.y)), b: Math.max(...bs.map(q => q.y + q.h))}};
-    const z = view.z, minL = (90 - view.x) / z, maxR = (W - 16 - view.x) / z, maxB = ((stage.clientHeight || innerHeight) - 16 - view.y) / z, minF = 9 / z, f0 = clamp(fs * .9, 14, 48);
+    const z = view.z, minL = (90 - view.x) / z, maxR = (W - 16 - view.x) / z, maxB = ((stage.clientHeight || innerHeight) - 16 - view.y) / z, minF = 15 / z;
     // how much the list must shrink to fit the room on screen there (1 = fits as is)
     const room = (q, pos) => Math.min(pos === 'left' ? (edge - minL) / Math.max(1, edge - q.l) : (maxR - (pos === 'right' ? dr : q.l)) / Math.max(1, q.r - (pos === 'right' ? dr : q.l)),
       (maxB - q.t) / Math.max(1, q.b - q.t));
@@ -1912,8 +1913,10 @@ function addFlow(kind){
     // left of the diagram unless there's too little room there to read it; then the side with the most room
     let best = fitAt('left');
     if(!best.ok || best.f2 * z < 13) for(const pos of tbr ? ['below'] : ['right', 'below']){const c = fitAt(pos); if((c.ok && !best.ok) || (c.ok === best.ok && c.f2 > best.f2 * 1.15)) best = c}
-    build(best.f2, best.pos)}
+    // no room anywhere on screen even with smaller text: keep the text readable and, only then, zoom out to show it
+    var flowZoom = !best.ok; build(best.ok ? best.f2 : Math.max(best.f2, f0 * .75), best.pos)}
   commit([...out.filter(i => i.t === 'l'), ...list, ...out.filter(i => i.t !== 'l')]);
+  if(flowZoom) fit();
   flowStart();
 }
 function openFlows(){
