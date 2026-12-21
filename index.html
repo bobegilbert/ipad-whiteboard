@@ -1277,7 +1277,7 @@ const cloud = {
 };
 let syncMsg = 'Saved on this device';
 // Where boards are kept matters on iPad: the Home Screen app and a Safari tab each have their own, separate boards.
-const APPV = 'v67';
+const APPV = 'v68';
 const WHERE = window.claude ? '' : (matchMedia('(display-mode: standalone)').matches || navigator.standalone) ? 'Home Screen app' : 'Safari tab (its boards are separate from the Home Screen app)';
 function setSync(m){syncMsg = m; const el = $('#sync'); if(el) el.textContent = m + (WHERE ? ' \u00b7 ' + metas.size + ' board' + (metas.size === 1 ? '' : 's') + ' \u00b7 ' + WHERE + ' \u00b7 ' + APPV : '')}
 
@@ -1815,8 +1815,14 @@ const FLOWS = {
       'Gateway checks token auth, access policy and rate limits',
       'Prompt and response inspected and protections applied (access control, DLP, threat protection, AI Guardrails)',
       'Every request logged to the Netskope console (logs, dashboards)']},
-  arp: {name: 'Agentic Reverse Proxy', hub: /agentic\s*reverse\s*proxy|reverse\s*proxy/, map: STD_MAP, need: 'an agent and an MCP server on the left and on the right',
-    pick(ic, L, cx){const c = ic.filter(i => /agents?\b|\bmcp\b|saas|\bapps?\b/.test(L(i)) && !/broker|proxy|gateway|private/.test(L(i))); if(c.length < 2) return null;
+  // Agentic Reverse Proxy (Scenario 2, Cloud-Initiated AI): the hub is NewEdge with the proxy attached, or the proxy icon on its own.
+  // Bob's Solution board: Cloud-Initiated AI (calls in) at the top left, Server Workloads at the top right.
+  arp: {name: 'Agentic Reverse Proxy', hub: /new\s*edge/, hubAlt: /agentic\s*reverse\s*proxy|reverse\s*proxy/, attach: /reverse\s*proxy/, map: STD_MAP,
+    need: 'Cloud-Initiated AI (or a SaaS app / cloud agent) and Server Workloads (or an MCP server / agent), with NewEdge or the Agentic Reverse Proxy between them',
+    pick(ic, L, cx){const ok = i => !/broker|proxy|gateway|edge|client|sensor/.test(L(i)), from = ic.filter(i => ok(i) && /cloud.?initiated|saas|cloud\s*agent/.test(L(i)));
+      const to = [/server\s*workload/, /network\s*ai/, /\bmcp\b|agents?\b|private/].map(re => ic.filter(i => ok(i) && !from.includes(i) && re.test(L(i)))).find(a => a.length);
+      if(from.length && to) return {left: from, right: to};
+      const c = ic.filter(i => /agents?\b|\bmcp\b|saas|\bapps?\b/.test(L(i)) && !/broker|proxy|gateway|private/.test(L(i))); if(c.length < 2) return null;
       const xs = c.map(cx), mid = (Math.min(...xs) + Math.max(...xs)) / 2; return {left: c.filter(i => cx(i) < mid), right: c.filter(i => cx(i) >= mid)}},
     steps: [
       'SaaS app / cloud agent calls the routed URL, with no endpoint, browser or forward proxy involved',
@@ -1828,10 +1834,11 @@ const FLOWS = {
       'Every call logged in Netskope']},
   // Agentic Broker (Scenario 2): like NG-SWG, but for an agent's MCP traffic. The Netskope Client sits where the user / agent is,
   // NewEdge in the middle with the Agentic Broker attached to it, and the MCP server(s) / LLM above.
-  ab: {name: 'Agentic Broker', hub: /new\s*edge/, attach: /agentic\s*broker/, map: SWG_MAP, need: 'a Netskope Client (where the user is), NewEdge and an MCP server or LLM above it',
+  ab: {name: 'Agentic Broker', hub: /new\s*edge/, attach: /agentic\s*broker/, map: SWG_MAP, need: 'a Netskope Client (where the user / Local AI is), NewEdge and Network AI (or an MCP server / LLM) above it',
     pick(ic, L, cx, cy){const cl = ic.filter(i => /client/.test(L(i))).sort((a, b) => cy(b) - cy(a))[0]; if(!cl) return null;
-      const dst = ic.filter(i => i !== cl && /\bmcp\b|\bllms?\b|model/.test(L(i)) && !/broker|proxy|gateway|edge|client/.test(L(i))), above = dst.filter(i => cy(i) < cy(cl));
-      return {left: [cl], right: above.length ? above : dst}},
+      const dst = ic.filter(i => i !== cl && /network\s*ai|\bmcp\b|\bllms?\b|model/.test(L(i)) && !/broker|proxy|gateway|edge|client|cloud.?initiated|server\s*workload/.test(L(i))), above = dst.filter(i => cy(i) < cy(cl));
+      const d = i => Math.hypot(cx(i) - cx(cl), cy(i) - cy(cl)), dev = ic.filter(i => i !== cl && /local\s*ai|\busers?\b|endpoint|laptop|device/.test(L(i)) && d(i) < 3 * Math.max(cl.w, cl.h)).sort((a, b) => d(a) - d(b))[0];
+      return {left: [dev || cl], right: above.length ? above : dst}},
     steps: [
       'Netskope Client steers the agent\u2019s MCP traffic to NewEdge',
       'Agentic Broker in NewEdge identifies the agent, the MCP server and the tool being called',
@@ -1859,7 +1866,7 @@ function addFlow(kind){
   const sides = F.pick(ic.filter(i => !isHub(i)), L, cx, cy);
   if(!sides || !sides.left.length || !sides.right.length){toast('For the ' + F.name + ' flow, place ' + F.need + ', then try again.', 5000); return}
   const srcs = sides.left, dsts = sides.right;
-  let list = items.filter(i => !i.fl || i.fl !== 1), gw = ic.find(isHub);
+  let list = items.filter(i => !i.fl || i.fl !== 1), gw = ic.find(isHub) || (F.hubAlt && ic.find(i => F.hubAlt.test(L(i))));
   const H = dsts[0].h;
   if(!gw){
     const sh = shapes.find(s => F.hub.test(((s.label || '') + ' ' + (s.name || '')).toLowerCase().replace(/-/g, ' ')));
@@ -1871,9 +1878,12 @@ function addFlow(kind){
   }
   // a flow whose hub has a part attached (Agentic Broker on NewEdge): add it beside the hub if it isn't on the board
   let att = [];
-  if(F.attach){att = ic.filter(i => F.attach.test(L(i)));
-    if(!att.length){const sh = shapes.find(s => F.attach.test(((s.label || '') + ' ' + (s.name || '')).toLowerCase().replace(/-/g, ' ')));
-      if(sh){const h2 = r1(gw.h * .7), w2 = r1(sh.w * h2 / sh.h), a = {id: rid(), t: 'i', s: sh.id, x: r1(gw.x + gw.w + gw.w * .08), y: r1(gw.y + (gw.h - h2) / 2), w: w2, h: h2, label: sh.label || 'Agentic Broker', fl: 2}; if(sh.trim) a.tr = 1; list.push(a); att = [a]}}
+  if(F.attach){att = ic.filter(i => i !== gw && F.attach.test(L(i)));
+    if(!att.length && gw !== ic.find(i => F.hubAlt && F.hubAlt.test(L(i)))){const sh = shapes.find(s => F.attach.test(((s.label || '') + ' ' + (s.name || '')).toLowerCase().replace(/-/g, ' ')));
+      if(sh){const h2 = r1(gw.h * .4), w2 = r1(sh.w * h2 / sh.h), a = {id: rid(), t: 'i', s: sh.id, x: r1(gw.x + gw.w + gw.w * .08), y: r1(gw.y + (gw.h - h2) / 2), w: w2, h: h2, label: sh.label || F.name, fl: 2};
+        // if the right side is taken (e.g. by the Agentic Broker), attach it on the left
+        const busy = q => ic.some(i => i !== gw && (() => {const b = bbox(i); return b.x < q.x + q.w && b.x + b.w > q.x && b.y < q.y + q.h && b.y + b.h > q.y})());
+        if(busy(bbox(a))) a.x = r1(gw.x - w2 - gw.w * .08);; if(sh.trim) a.tr = 1; list.push(a); att = [a]}}
     att = att.filter(a => {const p = bbox(a), q = bbox(gw); return p.x < q.x + q.w + gw.w * .8 && p.x + p.w > q.x - gw.w * .8 && p.y < q.y + q.h + gw.h * .8 && p.y + p.h > q.y - gw.h * .8})}
   const fs = clamp(H * .17, 14, 60), lw = clamp(H * .018, 2.5, 6), REQ = '#2563eb', RES = '#16a34a';
   const out = [], txt = (text, x, y, o = {}) => {const st2 = {fs, ...o}, m = measure(text, st2.fs, st2); const it = {id: rid(), t: 't', text, fs: st2.fs, c: o.c || '#1d1d1f', x: r1(o.center ? x - m.w / 2 : x), y: r1(o.center ? y - m.h / 2 : y), w: r1(m.w), h: r1(m.h), fl: 1}; if(o.b) it.b = 1; if(o.fst) it.fst = o.fst; out.push(it); return it};
@@ -1893,7 +1903,8 @@ function addFlow(kind){
   [...srcs].sort((a, b) => a.y - b.y || a.x - b.x).forEach((s2, i) => hop(s2, gw, i ? 0 : sIn, i || sHome === sBack ? 0 : sHome, sIn, sHome));   // number each step once
   [...dsts].sort((a, b) => a.y - b.y || a.x - b.x).forEach((l, i) => hop(gw, l, i ? 0 : sOut, i || sBack === sOut ? 0 : sBack, sOut, sBack));
   // steps that happen inside the hub: numbers beside it (above / below it, or to its sides when the flow runs top to bottom)
-  {const gb = [gw, ...att].map(bbox).reduce((u, b) => {const x = Math.min(u.x, b.x), y = Math.min(u.y, b.y); return {x, y, w: Math.max(u.x + u.w, b.x + b.w) - x, h: Math.max(u.y + u.h, b.y + b.h) - y}}), A = [], B = []; M.forEach((x, i) => {if(x.includes('hub')) A.push(i + 1); if(x.includes('hubB')) B.push(i + 1)});
+  const hubNear = ic.filter(i => i !== gw && !srcs.includes(i) && !dsts.includes(i) && !att.includes(i) && i.w * i.h < gw.w * gw.h * .3 && (() => {const p = bbox(i), q = bbox(gw), m = gw.w * .15; return p.x < q.x + q.w + m && p.x + p.w > q.x - m && p.y < q.y + q.h + m && p.y + p.h > q.y - m})());
+  {const gb = [gw, ...att, ...hubNear].map(bbox).reduce((u, b) => {const x = Math.min(u.x, b.x), y = Math.min(u.y, b.y); return {x, y, w: Math.max(u.x + u.w, b.x + b.w) - x, h: Math.max(u.y + u.h, b.y + b.h) - y}}), A = [], B = []; M.forEach((x, i) => {if(x.includes('hub')) A.push(i + 1); if(x.includes('hubB')) B.push(i + 1)});
     const color = n => n === M.length && B.includes(n) ? '#6b7280' : REQ;
     A.forEach((n, i) => {const off = (i - (A.length - 1) / 2) * fs * 1.4;
       if(vertical) txt(CIRC(n), gb.x + gb.w + fs * 1.1, gw.y + gw.h / 2 + off, {center: 1, c: color(n), b: 1, fst: n});
@@ -1903,19 +1914,20 @@ function addFlow(kind){
       else txt(CIRC(n), gw.x + gw.w / 2 + off, gb.y + gb.h + fs * .9, {center: 1, c: color(n), b: 1, fst: n})})}
   // the steps, as short numbered lines beside the diagram (on its left). The view never moves: the icons stay where they are on
   // screen. If the list doesn't fit in the room on screen its text gets smaller; with too little room on the left it goes right or below.
-  {const all = [...srcs, ...dsts, gw, ...att, ...out.filter(i => i.t === 't')].map(bbox), side = F.side !== 'bottom', k0 = out.length;
+  {const all = [...srcs, ...dsts, gw, ...att, ...hubNear, ...out.filter(i => i.t === 't'), ...list.filter(i => i.tb == null)].map(bbox), side = F.side !== 'bottom', k0 = out.length;
     const dl = Math.min(...all.map(b => b.x)), dr = Math.max(...all.map(b => b.x + b.w)), dt = Math.min(...all.map(b => b.y)), db = Math.max(...all.map(b => b.y + b.h));
     const tbl = list.filter(i => i.tb != null).map(bbox).filter(b => b.x + b.w <= dl), edge = tbl.length ? Math.min(dl, ...tbl.map(b => b.x)) : dl;
     const f0 = clamp(fs * 1.15, 18, 60);   // step text: larger, for reading on a webinar
     const tbr = list.some(i => i.tb != null && bbox(i).x >= dr);   // a Solution list already on the right
     // pos: 'left' (preferred), 'right' or 'below' the diagram
     const build = (f2, pos) => {out.length = k0; const x0 = pos === 'below' ? dl : 0, y0 = pos === 'below' ? db + fs * 2.4 : dt;
-      const hd = txt(F.name + ' traffic flow', x0, y0, {fs: f2 * 1.15, b: 1});
-      // long steps wrap so the list stays about as wide as the diagram
-      const maxW = Math.max(f2 * 14, (dr - dl) * (pos === 'below' ? 1 : .75) * f2 / f0);
-      const wrap = t => {const words = t.split(' '), lines = []; let cur = '';
-        for(const w of words){const nx = cur ? cur + ' ' + w : w; if(cur && measure(nx, f2, {}).w > maxW){lines.push(cur); cur = '\u2003 ' + w} else cur = nx}
+      // long steps wrap so the list stays about as wide as the diagram, and narrower when that's all the room there is beside it
+      const g0 = Math.min(fs * 3, f2 * 3), room = pos === 'left' ? edge - g0 - (90 - view.x) / view.z : pos === 'right' ? (W - 16 - view.x) / view.z - dr - g0 : Infinity;
+      const maxW = Math.max(f2 * 9, Math.min(Math.max(f2 * 14, (dr - dl) * (pos === 'below' ? 1 : .75) * f2 / f0), room - f2 * 1.2));
+      const wrap = (t, f = f2, o = {}, ind = '\u2003 ') => {const words = t.split(' '), lines = []; let cur = '';
+        for(const w of words){const nx = cur ? cur + ' ' + w : w; if(cur && measure(nx, f, o).w > maxW){lines.push(cur); cur = ind + w} else cur = nx}
         if(cur) lines.push(cur); return lines.join('\n')};
+      const hd = txt(wrap(F.name + ' traffic flow', f2 * 1.15, {b: 1}, ''), x0, y0, {fs: f2 * 1.15, b: 1});
       let y = y0 + hd.h + f2 * .4; flowSteps(kind).forEach((t, i) => {const it = txt(wrap(CIRC(i + 1) + ' ' + t), x0, y, {fs: f2, c: '#1f2937', fst: i + 1}); y += it.h + f2 * .35});
       const L0 = out.slice(k0), lw2 = Math.max(...L0.map(i => i.w)), gap = Math.min(fs * 3, f2 * 3);
       if(pos === 'left'){const nx = r1(edge - gap - lw2); L0.forEach(i => i.x = r1(i.x + nx))}
@@ -2018,13 +2030,13 @@ function typeStop(quiet){if(!typeRun) return; cancelAnimationFrame(typeRun.raf);
 function wrapText(t, fs, st, maxW, indent){const words = t.split(' '), lines = []; let cur = '';
   for(const w of words){const nx = cur ? cur + ' ' + w : w; if(cur && measure(nx, fs, st).w > maxW){lines.push(cur); cur = indent + w} else cur = nx}
   if(cur) lines.push(cur); return lines.join('\n')}
-function typeBullets(){
+function typeBullets(sc = 1, tries = 0){
   if(!board || !board.role) return;
   const bul = (board.bul && board.bul.length ? board.bul : defBul(board, board.role)).map(s => s.trim()).filter(Boolean);
   if(!bul.length){toast('Add the ' + ROLE[board.role] + ' bullets first.', 2500); openBullets(); return}
   const rest = items.filter(i => i.tb == null);
   let a = Infinity, b = Infinity, c = -Infinity, d = -Infinity; for(const it of rest){const q = bbox(it); a = Math.min(a, q.x); b = Math.min(b, q.y); c = Math.max(c, q.x + q.w); d = Math.max(d, q.y + q.h)}
-  const z = view.z, fs = r1(clamp(22 / z, 3, 200)), hfs = r1(fs * 1.35), maxW = fs * 22, color = board.role === 'c' ? '#ea580c' : '#16a34a';
+  const z = view.z, fs = r1(clamp(22 / z * sc, 3, 200)), hfs = r1(fs * 1.35), maxW = fs * 22, color = board.role === 'c' ? '#ea580c' : '#16a34a';
   // a line ending in ":" is a group heading (e.g. "Discover:"); the other lines are bullets
   const rows = bul.map(t => /:$/.test(t) ? {h: 1, text: t.replace(/:\s*$/, '')} : {text: wrapText('\u2022 ' + t, fs, {fs}, maxW, '\u2003')});
   const grouped = rows.some(r => r.h), ind = grouped ? fs * .9 : 0, gfs = r1(fs * 1.12);
@@ -2043,6 +2055,10 @@ function typeBullets(){
   let x0, y0;
   if(!isFinite(a)){x0 = (W * .1 - view.x) / z; y0 = (titleTop() + 160 - view.y) / z}
   else {const gap = fs * 2.5; y0 = b; x0 = call ? c + gap * 1.6 : a - gap - bw}   // lists go on the left of the drawing (Scenario 1 Solution: on the right)
+  // keep the view where it is: if the list doesn't fit in the room on screen, make its text smaller (down to about 14 px) before zooming out
+  {const minL = (90 - view.x) / z, maxR = (W - 16 - view.x) / z, maxB = ((stage.clientHeight || innerHeight) - 16 - view.y) / z;
+    const k = Math.min(x0 < minL ? (x0 + bw - minL) / bw : 1, x0 + bw > maxR ? (maxR - x0) / bw : 1, y0 + bh > maxB ? (maxB - y0) / bh : 1);
+    if(k < 1 && tries < 4 && fs * z * k > 13) return typeBullets(sc * Math.max(.4, k * .96), tries + 1)}
   const out = []; let y = y0;
   if(call && call.x != null){   // a dot on the traffic, a line up above the drawing, then across to the list
     const lw = r1(Math.max(fs * .14, 2 / z)), rr = fs * .45, yT = b - fs * 1.6, tx = x0 - fs * .7, ty = y0 + gfs * .6;
