@@ -1277,7 +1277,7 @@ const cloud = {
 };
 let syncMsg = 'Saved on this device';
 // Where boards are kept matters on iPad: the Home Screen app and a Safari tab each have their own, separate boards.
-const APPV = 'v66';
+const APPV = 'v67';
 const WHERE = window.claude ? '' : (matchMedia('(display-mode: standalone)').matches || navigator.standalone) ? 'Home Screen app' : 'Safari tab (its boards are separate from the Home Screen app)';
 function setSync(m){syncMsg = m; const el = $('#sync'); if(el) el.textContent = m + (WHERE ? ' \u00b7 ' + metas.size + ' board' + (metas.size === 1 ? '' : 's') + ' \u00b7 ' + WHERE + ' \u00b7 ' + APPV : '')}
 
@@ -1826,6 +1826,18 @@ const FLOWS = {
       'Response inspected: DLP + threat protection',
       'Response returned to the calling app / agent',
       'Every call logged in Netskope']},
+  // Agentic Broker (Scenario 2): like NG-SWG, but for an agent's MCP traffic. The Netskope Client sits where the user / agent is,
+  // NewEdge in the middle with the Agentic Broker attached to it, and the MCP server(s) / LLM above.
+  ab: {name: 'Agentic Broker', hub: /new\s*edge/, attach: /agentic\s*broker/, map: SWG_MAP, need: 'a Netskope Client (where the user is), NewEdge and an MCP server or LLM above it',
+    pick(ic, L, cx, cy){const cl = ic.filter(i => /client/.test(L(i))).sort((a, b) => cy(b) - cy(a))[0]; if(!cl) return null;
+      const dst = ic.filter(i => i !== cl && /\bmcp\b|\bllms?\b|model/.test(L(i)) && !/broker|proxy|gateway|edge|client/.test(L(i))), above = dst.filter(i => cy(i) < cy(cl));
+      return {left: [cl], right: above.length ? above : dst}},
+    steps: [
+      'Netskope Client steers the agent\u2019s MCP traffic to NewEdge',
+      'Agentic Broker in NewEdge identifies the agent, the MCP server and the tool being called',
+      'MCP calls and responses are inspected and policy applied for agent action control, DLP, threat protection, and AI Guardrails',
+      'Response returned to the agent through the Netskope Client',
+      'Every MCP call logged in Netskope']},
   swg: {name: 'NG-SWG', hub: /new\s*edge/, map: SWG_MAP, need: 'a Netskope Client, NewEdge and a GenAI App (Client at the bottom, GenAI App at the top)',
     // only the Netskope Client, NewEdge and a GenAI App are needed; AI in SaaS is optional and used only when there's no GenAI App
     pick(ic, L, cx, cy){const cl = ic.filter(i => /client/.test(L(i))).sort((a, b) => cy(b) - cy(a))[0]; if(!cl) return null;
@@ -1857,6 +1869,12 @@ function addFlow(kind){
     list.push(gw);
     if(gw.t === 'r'){const fs = clamp(H * .16, 12, 64), m = measure(F.name, fs, {}); list.push({id: rid(), t: 't', text: F.name, fs, c: '#1d1d1f', x: r1(gw.x + gw.w / 2 - m.w / 2), y: r1(gw.y + gw.h + fs * .3), w: r1(m.w), h: r1(m.h), fl: 1})}
   }
+  // a flow whose hub has a part attached (Agentic Broker on NewEdge): add it beside the hub if it isn't on the board
+  let att = [];
+  if(F.attach){att = ic.filter(i => F.attach.test(L(i)));
+    if(!att.length){const sh = shapes.find(s => F.attach.test(((s.label || '') + ' ' + (s.name || '')).toLowerCase().replace(/-/g, ' ')));
+      if(sh){const h2 = r1(gw.h * .7), w2 = r1(sh.w * h2 / sh.h), a = {id: rid(), t: 'i', s: sh.id, x: r1(gw.x + gw.w + gw.w * .08), y: r1(gw.y + (gw.h - h2) / 2), w: w2, h: h2, label: sh.label || 'Agentic Broker', fl: 2}; if(sh.trim) a.tr = 1; list.push(a); att = [a]}}
+    att = att.filter(a => {const p = bbox(a), q = bbox(gw); return p.x < q.x + q.w + gw.w * .8 && p.x + p.w > q.x - gw.w * .8 && p.y < q.y + q.h + gw.h * .8 && p.y + p.h > q.y - gw.h * .8})}
   const fs = clamp(H * .17, 14, 60), lw = clamp(H * .018, 2.5, 6), REQ = '#2563eb', RES = '#16a34a';
   const out = [], txt = (text, x, y, o = {}) => {const st2 = {fs, ...o}, m = measure(text, st2.fs, st2); const it = {id: rid(), t: 't', text, fs: st2.fs, c: o.c || '#1d1d1f', x: r1(o.center ? x - m.w / 2 : x), y: r1(o.center ? y - m.h / 2 : y), w: r1(m.w), h: r1(m.h), fl: 1}; if(o.b) it.b = 1; if(o.fst) it.fst = o.fst; out.push(it); return it};
   // two dashed lines per hop: the request on one side, the response coming back on the other
@@ -1875,7 +1893,7 @@ function addFlow(kind){
   [...srcs].sort((a, b) => a.y - b.y || a.x - b.x).forEach((s2, i) => hop(s2, gw, i ? 0 : sIn, i || sHome === sBack ? 0 : sHome, sIn, sHome));   // number each step once
   [...dsts].sort((a, b) => a.y - b.y || a.x - b.x).forEach((l, i) => hop(gw, l, i ? 0 : sOut, i || sBack === sOut ? 0 : sBack, sOut, sBack));
   // steps that happen inside the hub: numbers beside it (above / below it, or to its sides when the flow runs top to bottom)
-  {const gb = bbox(gw), A = [], B = []; M.forEach((x, i) => {if(x.includes('hub')) A.push(i + 1); if(x.includes('hubB')) B.push(i + 1)});
+  {const gb = [gw, ...att].map(bbox).reduce((u, b) => {const x = Math.min(u.x, b.x), y = Math.min(u.y, b.y); return {x, y, w: Math.max(u.x + u.w, b.x + b.w) - x, h: Math.max(u.y + u.h, b.y + b.h) - y}}), A = [], B = []; M.forEach((x, i) => {if(x.includes('hub')) A.push(i + 1); if(x.includes('hubB')) B.push(i + 1)});
     const color = n => n === M.length && B.includes(n) ? '#6b7280' : REQ;
     A.forEach((n, i) => {const off = (i - (A.length - 1) / 2) * fs * 1.4;
       if(vertical) txt(CIRC(n), gb.x + gb.w + fs * 1.1, gw.y + gw.h / 2 + off, {center: 1, c: color(n), b: 1, fst: n});
@@ -1885,7 +1903,7 @@ function addFlow(kind){
       else txt(CIRC(n), gw.x + gw.w / 2 + off, gb.y + gb.h + fs * .9, {center: 1, c: color(n), b: 1, fst: n})})}
   // the steps, as short numbered lines beside the diagram (on its left). The view never moves: the icons stay where they are on
   // screen. If the list doesn't fit in the room on screen its text gets smaller; with too little room on the left it goes right or below.
-  {const all = [...srcs, ...dsts, gw, ...out.filter(i => i.t === 't')].map(bbox), side = F.side !== 'bottom', k0 = out.length;
+  {const all = [...srcs, ...dsts, gw, ...att, ...out.filter(i => i.t === 't')].map(bbox), side = F.side !== 'bottom', k0 = out.length;
     const dl = Math.min(...all.map(b => b.x)), dr = Math.max(...all.map(b => b.x + b.w)), dt = Math.min(...all.map(b => b.y)), db = Math.max(...all.map(b => b.y + b.h));
     const tbl = list.filter(i => i.tb != null).map(bbox).filter(b => b.x + b.w <= dl), edge = tbl.length ? Math.min(dl, ...tbl.map(b => b.x)) : dl;
     const f0 = clamp(fs * 1.15, 18, 60);   // step text: larger, for reading on a webinar
@@ -1920,7 +1938,7 @@ function addFlow(kind){
   flowStart();
 }
 function openFlows(){
-  const html = `<div class="flowmenu"><h3>Traffic flows</h3>${['swg', 'arp', 'gw'].map(k => [k, FLOWS[k]]).map(([k, F], n) => `<button class="btn" data-flow="${k}" style="display:block;width:100%;text-align:left;margin-top:8px"><b>${esc(F.name)}</b> <span style="font-weight:500">\u00b7 Scenario ${n + 1}: ${esc(SESSIONS[n].t)}</span><br><small style="opacity:.7">Needs ${esc(F.need)}</small></button>`).join('')}</div>`;
+  const html = `<div class="flowmenu"><h3>Traffic flows</h3>${[['swg', 0], ['ab', 1], ['arp', 1], ['gw', 2]].map(([k, n]) => [k, FLOWS[k], n]).map(([k, F, n]) => `<button class="btn" data-flow="${k}" style="display:block;width:100%;text-align:left;margin-top:8px"><b>${esc(F.name)}</b> <span style="font-weight:500">\u00b7 Scenario ${n + 1}: ${esc(SESSIONS[n].t)}</span><br><small style="opacity:.7">Needs ${esc(F.need)}</small></button>`).join('')}</div>`;
   openPop($('#flowBtn'), html, 'flows'); if(pop.hidden) return;
   pop.querySelectorAll('[data-flow]').forEach(b => b.onclick = () => {closePop(); addFlow(b.dataset.flow)});
 }
@@ -2067,7 +2085,7 @@ async function openBullets(){
     : `<p class="bn">Pair this board as Risks / Solution (in Boards) to add Risks and Solution bullets.</p>`}
     ${mine && pm ? `<div class="row" style="margin:8px 0 0"><span style="font-size:13px">Fill with defaults for</span><div class="seg">${SESSIONS.map((S, i) => `<button data-bdef="${i}" title="${esc(S.t)}">Session ${i + 1}</button>`).join('')}</div></div>` : ''}
     <label class="bl">Traffic flow steps <small>one step per line, ${STD_MAP.length} lines; an empty line keeps the default</small></label>
-    <div class="seg" id="bulFs">${[['swg', 1], ['arp', 2], ['gw', 3]].map(([k, n]) => `<button data-bf="${k}" class="${k === fk ? 'on' : ''}" title="${esc(FLOWS[k].name)} traffic flow">Session ${n}</button>`).join('')}</div>
+    <div class="seg" id="bulFs">${[['swg', 'Session 1'], ['ab', 'Session 2 Broker'], ['arp', 'Session 2 Proxy'], ['gw', 'Session 3']].map(([k, n]) => `<button data-bf="${k}" class="${k === fk ? 'on' : ''}" title="${esc(FLOWS[k].name)} traffic flow">${n}</button>`).join('')}</div>
     <textarea id="bulF" class="bta" rows="7" wrap="off"></textarea>
     <div class="brow"><button class="mi" id="bulDef">Reset this flow to default</button><button class="btn" id="bulSave">Save</button></div></div>`;
   openPop($('#moreBtn'), html, 'bullets'); if(pop.hidden) return;
