@@ -105,7 +105,7 @@ A new board starts with the previous board's title.
 
 ## Traffic flows
 
-Tap **Traffic flows**, then choose a flow. The app finds the right icons by their labels and adds the hub icon if it's missing.
+Tap **Traffic flows**, then choose a flow (each is labeled with its scenario: NG-SWG is Scenario 1, Agentic Reverse Proxy Scenario 2, AI Gateway Scenario 3). The app finds the right icons by their labels and adds the hub icon if it's missing.
 It then builds the diagram one step at a time:
 - the dashed lines for each step draw in, blue for the request and green for the response;
 - the step number appears on the diagram, then its bullet appears;
