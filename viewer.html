@@ -1280,7 +1280,7 @@ const cloud = {
 };
 let syncMsg = 'Saved on this device';
 // Where boards are kept matters on iPad: the Home Screen app and a Safari tab each have their own, separate boards.
-const APPV = 'v69';
+const APPV = 'v70';
 const WHERE = window.claude ? '' : (matchMedia('(display-mode: standalone)').matches || navigator.standalone) ? 'Home Screen app' : 'Safari tab (its boards are separate from the Home Screen app)';
 function setSync(m){syncMsg = m; const el = $('#sync'); if(el) el.textContent = m + (WHERE ? ' \u00b7 ' + metas.size + ' board' + (metas.size === 1 ? '' : 's') + ' \u00b7 ' + WHERE + ' \u00b7 ' + APPV : '')}
 
@@ -1820,11 +1820,12 @@ const FLOWS = {
       'Every request logged to the Netskope console (logs, dashboards)']},
   // Agentic Reverse Proxy (Scenario 2, Cloud-Initiated AI): the hub is NewEdge with the proxy attached, or the proxy icon on its own.
   // Bob's Solution board: Cloud-Initiated AI (calls in) at the top left, Server Workloads at the top right.
-  arp: {name: 'Agentic Reverse Proxy', hub: /new\s*edge/, hubAlt: /agentic\s*reverse\s*proxy|reverse\s*proxy/, attach: /reverse\s*proxy/, map: STD_MAP,
-    need: 'Cloud-Initiated AI (or a SaaS app / cloud agent) and Server Workloads (or an MCP server / agent), with NewEdge or the Agentic Reverse Proxy between them',
+  arp: {name: 'Agentic Reverse Proxy', hub: /new\s*edge/, hubAlt: /agentic\s*reverse\s*proxy|reverse\s*proxy/, attach: /reverse\s*proxy/, map: STD_MAP, soloMap: [['in'], ['hub'], ['hub'], ['hub'], ['hub'], ['home'], ['hubB']],
+    need: 'Cloud-Initiated AI and NewEdge (or a SaaS app / cloud agent and an MCP server / agent, with the Agentic Reverse Proxy between them)',
     pick(ic, L, cx){const ok = i => !/broker|proxy|gateway|edge|client|sensor/.test(L(i)), from = ic.filter(i => ok(i) && /cloud.?initiated|saas|cloud\s*agent/.test(L(i)));
       const to = [/server\s*workload/, /network\s*ai/, /\bmcp\b|agents?\b|private/].map(re => ic.filter(i => ok(i) && !from.includes(i) && re.test(L(i)))).find(a => a.length);
-      if(from.length && to) return {left: from, right: to};
+      // Bob's layout: the flow runs only between Cloud-Initiated AI and NewEdge (steps 3 to 5 happen inside NewEdge)
+      if(from.length) return {left: from, right: [], solo: 1};
       const c = ic.filter(i => /agents?\b|\bmcp\b|saas|\bapps?\b/.test(L(i)) && !/broker|proxy|gateway|private/.test(L(i))); if(c.length < 2) return null;
       const xs = c.map(cx), mid = (Math.min(...xs) + Math.max(...xs)) / 2; return {left: c.filter(i => cx(i) < mid), right: c.filter(i => cx(i) >= mid)}},
     steps: [
@@ -1867,10 +1868,10 @@ function addFlow(kind){
   const F = FLOWS[kind]; if(!board || !F) return; const L = i => lblOf(i).toLowerCase(), isHub = i => F.hub.test(L(i));
   const ic = items.filter(i => i.t === 'i'), cx = i => i.x + i.w / 2, cy = i => i.y + i.h / 2;
   const sides = F.pick(ic.filter(i => !isHub(i)), L, cx, cy);
-  if(!sides || !sides.left.length || !sides.right.length){toast('For the ' + F.name + ' flow, place ' + F.need + ', then try again.', 5000); return}
+  if(!sides || !sides.left.length || (!sides.right.length && !(sides.solo && ic.some(i => isHub(i) || (F.hubAlt && F.hubAlt.test(L(i))))))){toast('For the ' + F.name + ' flow, place ' + F.need + ', then try again.', 5000); return}
   const srcs = sides.left, dsts = sides.right;
   let list = items.filter(i => !i.fl || i.fl !== 1), gw = ic.find(isHub) || (F.hubAlt && ic.find(i => F.hubAlt.test(L(i))));
-  const H = dsts[0].h;
+  const H = (dsts[0] || srcs[0]).h;
   if(!gw){
     const sh = shapes.find(s => F.hub.test(((s.label || '') + ' ' + (s.name || '')).toLowerCase().replace(/-/g, ' ')));
     const avg = (a, f) => a.reduce((t, i) => t + f(i), 0) / a.length, mid = (avg(srcs, cx) + avg(dsts, cx)) / 2, yc = (avg(srcs, cy) + avg(dsts, cy)) / 2;
@@ -1891,8 +1892,8 @@ function addFlow(kind){
   const fs = clamp(H * .17, 14, 60), lw = clamp(H * .018, 2.5, 6), REQ = '#2563eb', RES = '#16a34a';
   const out = [], txt = (text, x, y, o = {}) => {const st2 = {fs, ...o}, m = measure(text, st2.fs, st2); const it = {id: rid(), t: 't', text, fs: st2.fs, c: o.c || '#1d1d1f', x: r1(o.center ? x - m.w / 2 : x), y: r1(o.center ? y - m.h / 2 : y), w: r1(m.w), h: r1(m.h), fl: 1}; if(o.b) it.b = 1; if(o.fst) it.fst = o.fst; out.push(it); return it};
   // two dashed lines per hop: the request on one side, the response coming back on the other
-  const M = F.map, stepOf = a => M.findIndex(x => x.includes(a)) + 1;   // 0 when the flow doesn't use it
-  const vertical = Math.abs(cy(srcs[0]) - cy(dsts[0])) > Math.abs(cx(srcs[0]) - cx(dsts[0]));
+  const M = sides.solo && F.soloMap || F.map, stepOf = a => M.findIndex(x => x.includes(a)) + 1;   // 0 when the flow doesn't use it
+  const far = dsts[0] || gw, vertical = Math.abs(cy(srcs[0]) - cy(far)) > Math.abs(cx(srcs[0]) - cx(far));
   // two dashed lines per hop: the request on one side, the response coming back on the other
   const hop = (a, b, reqN, resN, reqS, resS) => {
     const ax = cx(a), ay = cy(a), bx = cx(b), by = cy(b), d = Math.hypot(bx - ax, by - ay) || 1, nx = -(by - ay) / d, ny = (bx - ax) / d, k = Math.min(a.h, b.h) * .16;
