@@ -107,7 +107,7 @@ It then builds the diagram one step at a time:
 - the step number appears on the diagram, then its bullet appears;
 - the next step follows 10 seconds later.
 
-The steps are listed at the top left of the diagram (the Solution list goes on the right). Change their wording in **••• More > Risks / Solution** under Session 1 (NG-SWG), Session 2 (Agentic Reverse Proxy)
+The steps are listed at the top left of the diagram (the Solution list goes on the right). The icons and the view stay exactly where they are: only the lines, numbers and steps are added, and the steps' text gets smaller if that's what it takes to fit on screen (with too little room on the left, the list goes on the right or below). Change their wording in **••• More > Risks / Solution** under Session 1 (NG-SWG), Session 2 (Agentic Reverse Proxy)
 or Session 3 (AI Gateway), one step per line;
 an empty line keeps the default); new flows use your text.
 
@@ -115,9 +115,9 @@ Tap the button again during the build to show everything at once. Tap it after m
 
 | Flow | Place on the board | Steps |
 |---|---|---|
-| **AI Gateway** | App and/or agent on the left, LLM on the right | Based on [Netskope AI Gateway docs](https://docs.netskope.com/en/ai-gateway-overview) |
-| **Agentic Reverse Proxy** | Agent + MCP server on the left and on the right | Based on the beta description (routed URL, DLP, threat protection, logging) |
 | **NG-SWG** | Netskope Client at the bottom, NewEdge in the middle, GenAI App at the top (AI in SaaS is optional) | 5 steps: traffic steering → forward proxy decrypts and identifies the app → inspection and policy (threat protection, AI Guardrails, DLP) on the trip to the app and back → response to the user → logging |
+| **Agentic Reverse Proxy** | Agent + MCP server on the left and on the right | Based on the beta description (routed URL, DLP, threat protection, logging) |
+| **AI Gateway** | App and/or agent on the left, LLM on the right | 4 steps: app/agent sends to the gateway → token auth, access policy, rate limits → prompt and response inspected and protections applied (access control, DLP, threat protection, AI Guardrails) → logging. Based on [Netskope AI Gateway docs](https://docs.netskope.com/en/ai-gateway-overview) |
 
 ## Present on a Mac at full width
 
