@@ -5,6 +5,8 @@ Open https://bobegilbert.github.io/ipad-whiteboard/ in a browser:
 - **iPad:** in Safari, tap **Share**, then **Add to Home Screen**, to run it full screen like an app.
 - **Mac:** use it in Safari or Chrome, or in Safari choose **File → Add to Dock** to get it as its own app.
 
+**••• More → Speaker script (PDF)** opens the presenter script (what to tap and what to say in each scenario) to keep on a second screen.
+
 Each device and each browser keeps its own boards. Use **More → Back up all boards** and **Restore from backup** on the other device or browser to move boards between them. Custom shapes from library.json appear everywhere.
 
 Everything is in `index.html`; `sw.js` adds offline support. This guide covers version **v35**.

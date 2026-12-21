@@ -1033,6 +1033,7 @@ $('#moreBtn').onclick = () => {
   <button class="mi" id="mTitle">${board.title && (board.title.t || board.title.s) ? 'Edit title' : 'Add title'}</button>
   <button class="mi" id="mVer">Save a version</button>
   <button class="mi" id="mBul">Risks / Solution</button>
+  <button class="mi" id="mScript">Speaker script (PDF)</button>
   <button class="mi" id="mExp">Export as image (PNG)</button>
   <button class="mi" id="mBak">Back up all boards</button>
   <button class="mi" id="mRes">Restore from backup</button>
@@ -1048,6 +1049,8 @@ $('#moreBtn').onclick = () => {
   $('#mTitle').onclick = () => openTitle();
   if($('#mLive')) $('#mLive').onclick = () => openLive();
   $('#mBak').onclick = () => {closePop(); backup()};
+  // the presenter script that ships with the app: what to tap and what to say in each scenario
+  $('#mScript').onclick = () => {closePop(); const u = new URL('script.pdf', location.href).href, w = window.open(u, '_blank'); if(!w){const a = document.createElement('a'); a.href = u; a.download = 'whiteboard-script.pdf'; document.body.appendChild(a); a.click(); a.remove()}};
   $('#mRes').onclick = () => {closePop(); $('#restoreFile').click()};
   $('#mFit').onclick = () => {fit(); closePop()};
   $('#mHide').onclick = () => {setChrome(false); closePop()};
@@ -1277,7 +1280,7 @@ const cloud = {
 };
 let syncMsg = 'Saved on this device';
 // Where boards are kept matters on iPad: the Home Screen app and a Safari tab each have their own, separate boards.
-const APPV = 'v68';
+const APPV = 'v69';
 const WHERE = window.claude ? '' : (matchMedia('(display-mode: standalone)').matches || navigator.standalone) ? 'Home Screen app' : 'Safari tab (its boards are separate from the Home Screen app)';
 function setSync(m){syncMsg = m; const el = $('#sync'); if(el) el.textContent = m + (WHERE ? ' \u00b7 ' + metas.size + ' board' + (metas.size === 1 ? '' : 's') + ' \u00b7 ' + WHERE + ' \u00b7 ' + APPV : '')}
 
